@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NLZ HUD v10</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&family=Work+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ════ EDIT TRIGGER ════ -->
+<button id="editTrigger" title="HUD Layout Editor (F10)">
+  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+  </svg>
+  <span class="et-label" id="editTriggerLabel">EDIT HUD</span>
+</button>
+
+<!-- ════ SAVE TOAST ════ -->
+<div id="saveToast">
+  <svg fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+  LAYOUT SAVED
+</div>
+
+<!-- ════ EDIT PANEL ════ -->
+<div id="editPanel">
+  <div class="ep-header" id="epDragHandle">
+    <div>
+      <div class="ep-brand">
+        <span class="ep-brand-name">NLZ HUD</span>
+        <span class="ep-brand-ver">v10</span>
+      </div>
+      <div class="ep-drag-hint">
+        <div class="ep-drag-dots"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        DRAG TO MOVE
+      </div>
+    </div>
+    <div class="ep-close" id="epClose">✕</div>
+  </div>
+  <div class="ep-accent"></div>
+  <div class="ep-tabs">
+    <div class="ep-tab active" id="tabWidgets" onclick="switchTab('widgets')">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      WIDGETS
+    </div>
+    <div class="ep-tab" id="tabTheme" onclick="switchTab('theme')">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/><path d="M12 7a5 5 0 0 1 0 10"/></svg>
+      THEME
+    </div>
+    <div class="ep-tab" id="tabGlobal" onclick="switchTab('global')">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+      GLOBAL
+    </div>
+  </div>
+  <div class="ep-tab-bar"></div>
+  <div class="ep-body" id="epBody"></div>
+  <div class="ep-footer">
+    <button class="ep-save-btn" id="epSaveBtn">
+      <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+        <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+      </svg>
+      SAVE LAYOUT
+    </button>
+    <button class="ep-reset-all-btn" id="epResetAll">↺ RESET ALL POSITIONS</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     HUD WIDGETS
+══════════════════════════════════════ -->
+<div class="hud" id="hud">
+
+  <!-- COMPASS -->
+  <div class="hw" id="hwCompass">
+    <span class="hw-label">COMPASS</span>
+    <div class="compass-wrap">
+      <div class="compass-strip">
+        <div class="compass-tape" id="compassTape"></div>
+        <div class="compass-strip-fade-l"></div>
+        <div class="compass-strip-fade-r"></div>
+      </div>
+      <div class="compass-location">
+        <div class="compass-street-row">
+          <div class="compass-dir-badge" id="headingDir">N</div>
+          <span class="compass-street-name" id="street">Loading...</span>
+        </div>
+        <div class="compass-zone-row" id="zone">San Andreas</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLOCK -->
+  <div class="hw" id="hwClock">
+    <span class="hw-label">CLOCK</span>
+    <div class="clock-time" id="clockTime">00:00</div>
+    <div class="clock-date" id="clockDate">MON · JAN 01</div>
+  </div>
+
+  <!-- MIC (pma-voice) — same style as food/drink/stress/stamina -->
+  <div class="hw" id="hwMic">
+    <span class="hw-label">MIC</span>
+    <div class="sb-v" id="micWidget">
+      <!-- fill bar shows talk volume, color changes by mode -->
+      <div class="bfv" id="mzNfill" style="background:var(--green);height:0%;"></div>
+      <svg class="bi-s" id="micSvg" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" fill="rgba(255,255,255,.15)"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+      </svg>
+    </div>
+  </div>
+
+
+  <!-- HEALTH + ARMOR (stacked, ένα widget) -->
+  <div class="hw" id="hwHealth">
+    <span class="hw-label">HEALTH / ARMOR</span>
+    <div style="display:flex;flex-direction:column;gap:4px;width:100%;height:100%;">
+      <!-- ARMOR (πάνω) -->
+      <div class="sb" id="armorBar" style="flex:1;">
+        <div class="bfh" id="armorFill" style="background:#3b82f6;width:0%;"></div>
+        <span class="bval" id="armorVal">0</span>
+        <span class="bpct" id="armorPct">0%</span>
+        <svg class="bi" fill="white" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <!-- HEALTH (κάτω) -->
+      <div class="sb" id="healthBar" style="flex:1;">
+        <div class="bfh" id="healthFill" style="background:#22c55e;width:100%;"></div>
+        <span class="bval" id="healthVal">100</span>
+        <span class="bpct" id="healthPct">100%</span>
+        <svg class="bi" fill="white" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOD -->
+  <div class="hw" id="hwFood">
+    <span class="hw-label">FOOD</span>
+    <div class="sb-v">
+      <div class="bfv" id="foodFill" style="background:var(--orange);height:80%;"></div>
+      <svg class="bi-s" fill="white" viewBox="0 0 24 24"><path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/></svg>
+    </div>
+  </div>
+
+  <!-- DRINK -->
+  <div class="hw" id="hwDrink">
+    <span class="hw-label">DRINK</span>
+    <div class="sb-v">
+      <div class="bfv" id="drinkFill" style="background:var(--cyan);height:60%;"></div>
+      <svg class="bi-s" fill="white" viewBox="0 0 24 24"><path d="M20 3H4l4 9.5V19h-1v2h10v-2h-1v-6.5L20 3zm-4 10H8L5.5 5h13L20 5l-4 8z"/></svg>
+    </div>
+  </div>
+
+  <!-- STRESS -->
+  <div class="hw" id="hwStress">
+    <span class="hw-label">STRESS</span>
+    <div class="sb-v">
+      <div class="bfv" id="stressFill" style="background:linear-gradient(to top,#ec4899,#f97316);height:0%;"></div>
+      <svg class="bi-s" viewBox="0 0 24 24" fill="white">
+        <!-- head silhouette with a lightning-bolt cutout — reads clearly at small size -->
+        <path fill-rule="evenodd" clip-rule="evenodd" d="M12 3a9 9 0 1 0 0.01 0z M13.2 5.5L8.7 13h3l-1.7 5.5 6.8-8.5h-3z"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- STAMINA -->
+  <div class="hw" id="hwStamina">
+    <span class="hw-label">STAMINA</span>
+    <div class="sb-v">
+      <div class="bfv" id="staminaFill" style="background:var(--green);height:100%;"></div>
+      <svg class="bi-s" fill="white" viewBox="0 0 24 24"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg>
+    </div>
+  </div>
+
+  <!-- OXYGEN -->
+  <div class="hw" id="hwOxygen">
+    <span class="hw-label">OXYGEN</span>
+    <div class="sb-v">
+      <div class="bfv" id="oxyFill" style="background:var(--cyan);height:100%;"></div>
+      <svg class="bi-s" viewBox="0 0 24 24" fill="white">
+        <!-- clean solid lungs + trachea icon, same filled style as the other widgets -->
+        <rect x="10.5" y="2" width="3" height="7.5" rx="1.5"/>
+        <path d="M11 8.3v9.4c0 1.6-1.13 2.9-2.6 2.9-1.95 0-3.9-1.55-4.55-3.9C3.25 14.7 3 12.9 3 11.2c0-1.7.55-2.85 1.55-3.05.85-.17 1.95.2 2.95 1.55.55-1.3 1.85-2.1 3-1.85.3.07.5.25.5.45z"/>
+        <path d="M13 8.3v9.4c0 1.6 1.13 2.9 2.6 2.9 1.95 0 3.9-1.55 4.55-3.9.6-2 .85-3.8.85-5.5 0-1.7-.55-2.85-1.55-3.05-.85-.17-1.95.2-2.95 1.55-.55-1.3-1.85-2.1-3-1.85-.3.07-.5.25-.5.45z"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- ARMED STATUS PILL -->
+  <div class="hw" id="hwArmed">
+    <span class="hw-label">ARMED</span>
+    <div class="status-pill pill-off" id="armedPill">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px;color:rgba(244,114,182,.8);">
+        <path d="M5 12h14M12 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="spill-lbl" id="armedLbl">ARMED</span>
+    </div>
+  </div>
+
+  <!-- PARACHUTE STATUS PILL -->
+  <div class="hw" id="hwParachute">
+    <span class="hw-label">CHUTE</span>
+    <div class="status-pill pill-off" id="chutePill">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px;color:rgba(244,114,182,.8);">
+        <path d="M12 22V12" stroke-linecap="round"/>
+        <path d="M4 12A8 8 0 0 1 20 12" stroke-linecap="round"/>
+        <path d="M4 12l8 2 8-2" stroke-linecap="round"/>
+      </svg>
+      <span class="spill-lbl" id="chuteLbl">CHUTE</span>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       UNIFIED VEHICLE CLUSTER
+       Speed · RPM · Fuel · NOS · Engine · Seatbelt · Cruise · Gear
+  ═══════════════════════════════════════ -->
+  <div class="hw" id="hwSpeedometer">
+    <span class="hw-label">VEHICLE CLUSTER</span>
+    <div class="speed-box">
+
+      <!-- Speed digits + right column (unit / class / gear) -->
+      <div class="spd-top">
+        <div class="spd-digits">
+          <div class="spd-digit" id="dg0">0</div>
+          <div class="spd-digit" id="dg1">0</div>
+          <div class="spd-digit" id="dg2">0</div>
+        </div>
+        <div class="spd-right">
+          <span class="spd-unit-badge" id="spdUnitBadge">KM/H</span>
+          <span class="car-class" id="carClass">—</span>
+          <span class="gear-badge" id="gearBadge">N</span>
+        </div>
+      </div>
+
+      <!-- RPM bar -->
+      <div class="rpm-bar-wrap">
+        <div class="rpm-label-row">
+          <span class="rpm-label">RPM</span>
+          <span class="rpm-val-label" id="rpmValLabel">0%</span>
+        </div>
+        <div class="seg-bar" id="segBar"></div>
+      </div>
+
+      <div class="spd-divider"></div>
+
+      <!-- FUEL -->
+      <div class="spd-bar-row">
+        <div class="spd-bar-header">
+          <div class="spd-bar-icon-label">
+            <svg viewBox="0 0 24 24" fill="none" style="width:11px;height:11px;flex-shrink:0;">
+              <path d="M3 22V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v18" stroke="var(--orange)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M3 22h11" stroke="var(--orange)" stroke-width="1.8" stroke-linecap="round"/>
+              <rect x="5" y="6" width="5" height="4" rx=".5" fill="rgba(249,115,22,.2)" stroke="var(--orange)" stroke-width="1.2"/>
+              <path d="M14 7h3a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1v0a1 1 0 0 0 1-1V8" stroke="var(--orange)" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            FUEL
+          </div>
+          <span class="spd-bar-val" id="fuelPct">100%</span>
+        </div>
+        <div class="spd-bar-track"><div class="spd-bar-fill-fuel" id="fuelBar" style="width:100%;"></div></div>
+      </div>
+
+      <!-- NOS (hidden when 0) -->
+      <div class="spd-nos-row nos-hidden" id="nosRow">
+        <div class="spd-bar-header">
+          <div class="spd-bar-icon-label">
+            <svg viewBox="0 0 24 24" fill="none" style="width:11px;height:11px;flex-shrink:0;">
+              <path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z" fill="rgba(59,130,246,.35)" stroke="#60a5fa" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+            NITROUS
+          </div>
+          <span class="spd-bar-val" style="color:#60a5fa;font-weight:900;text-shadow:0 0 8px rgba(96,165,250,.6);" id="nosVal">0%</span>
+        </div>
+        <div class="spd-bar-track"><div class="spd-bar-fill-nos" id="nosFill" style="width:0%;"></div></div>
+      </div>
+
+      <div class="spd-divider"></div>
+
+      <!-- Status row: Engine · Seatbelt · Cruise -->
+      <div class="spd-status-row">
+
+        <!-- ENGINE -->
+        <div class="status-badge sb-on" id="engBadge">
+          <svg id="engIcon" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.7" style="width:13px;height:13px;">
+            <rect x="3" y="8" width="14" height="9" rx="1.5" stroke="currentColor"/>
+            <path d="M17 11h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M7 8V6M11 8V6M15 8V6" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M3 13H1" stroke="currentColor" stroke-linecap="round"/>
+            <rect x="6" y="10.5" width="3" height="4" rx=".5" fill="rgba(0,172,49,.3)" stroke="currentColor" stroke-width=".9"/>
+          </svg>
+          <span class="sb-lbl">ENG</span>
+        </div>
+
+        <!-- SEATBELT -->
+        <div class="status-badge sb-on" id="sbtBadge">
+          <svg id="sbtIcon" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.7" style="width:13px;height:13px;">
+            <circle cx="12" cy="4.5" r="2" stroke="currentColor" fill="none"/>
+            <path d="M9 8l-2 12" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M7 20h8" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M10 9L16 18" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"/>
+            <rect x="10.5" y="13" width="4.5" height="3" rx="1" stroke="currentColor" fill="rgba(0,172,49,.3)" stroke-width="1.2"/>
+          </svg>
+          <span class="sb-lbl">BELT</span>
+        </div>
+
+        <!-- CRUISE -->
+        <div class="status-badge sb-idle" id="cruiseBadge">
+          <svg id="cruiseIcon" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.7" style="width:13px;height:13px;">
+            <circle cx="12" cy="13" r="7" stroke="currentColor"/>
+            <path d="M12 13l3.5-3.5" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
+            <circle cx="12" cy="13" r="1.2" fill="currentColor"/>
+            <path d="M5.5 13H7M17 13h1.5M12 6.5V8" stroke="currentColor" stroke-linecap="round" stroke-width="1.3"/>
+          </svg>
+          <span class="sb-lbl">CRUISE</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div><!-- end .hud -->
+
+<script src="app.js"></script>
+
+</body>
+</html>

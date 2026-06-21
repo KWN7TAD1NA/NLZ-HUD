@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NLZ HUD v10</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&family=Work+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════
+   ROOT VARIABLES
+═══════════════════════════════════════ */
+:root {
+  --green:  #f472b6;
+  --red:    #ef4444;
+  --blue:   #3b82f6;
+  --orange: #f97316;
+  --cyan:   #06b6d4;
+  --pink:   #f472b6;
+  --panel:  rgba(10,11,14,0.88);
+  --panel-border: rgba(255,255,255,0.07);
+  --edit-panel: rgba(8,9,12,0.97);
+  --skew-deg: 0deg;
+}
+/* Skew support — applied on .hw directly; contain is removed when skewed */
+.hw.skewed { contain: none !important; transform: skewX(var(--skew-deg)) !important; }
+/* compass keeps its translateX */
+#hwCompass.skewed { contain: none !important; transform: translateX(-50%) skewX(var(--skew-deg)) !important; }
+*{ margin:0; padding:0; box-sizing:border-box; }
+html { font-size:80%; }
+html, body {
+  width:100vw; height:100vh; overflow:hidden;
+  font-family:'Work Sans',sans-serif; color:#fff;
+  user-select:none; background:transparent;
+}
+
+/* ═══════════════════════════════════════
+   HUD FOUNDATION
+═══════════════════════════════════════ */
+.hud { position:fixed; inset:0; pointer-events:none; z-index:100; }
+.hw {
+  position:absolute; pointer-events:none; user-select:none;
+  transition:opacity .3s ease; contain:layout style;
+}
+
+/* ═══════════════════════════════════════
+   DEFAULT POSITIONS  (1920×1080 ref)
+═══════════════════════════════════════ */
+#hwWatermark  { top:16px; left:16px; }
+#hwClock      { top:16px; right:16px; }
+#hwMoney      { top:64px; right:16px; }
+#hwCompass    { top:16px; left:50%; transform:translateX(-50%); }
+/* Bottom row ξεκινά αριστερά, τελειώνει στο carry */
+/* Bottom row: mic(32) + gap(4) + food(32) + gap(4) + drink(32) + gap(4) + stress(32) + gap(4) + stamina(32) + gap(4) + carry(88) = 228px total */
+#hwMic        { bottom:11px; left:13px;  width:32px;  height:32px; }
+#hwFood       { bottom:11px; left:49px;  width:32px;  height:32px; }
+#hwDrink      { bottom:11px; left:85px;  width:32px;  height:32px; }
+#hwStress     { bottom:11px; left:121px; width:32px;  height:32px; }
+#hwStamina    { bottom:11px; left:157px; width:32px;  height:32px; }
+#hwWeight     { bottom:11px; left:193px; width:88px;  height:32px; }
+/* Health+armor stacked widget — ίδιο πλάτος & αριστερή θέση με bottom row */
+#hwHealth     { bottom:47px; left:13px;  width:268px; height:72px; }
+/* hwArmor removed — merged into hwHealth */
+#hwArmor      { display:none !important; }
+/* Unified vehicle cluster — one draggable widget */
+#hwSpeedometer{ bottom:11px; right:11px; width:175px; height:auto; }
+
+/* ═══════════════════════════════════════
+   COMPASS
+═══════════════════════════════════════ */
+.compass-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; }
+.compass-strip {
+  width:208px; height:24px; background:var(--panel);
+  border:1px solid var(--panel-border); border-radius:7px;
+  position:relative; overflow:hidden;
+}
+.compass-strip::before {
+  content:''; position:absolute; top:0; left:50%; transform:translateX(-50%);
+  width:2px; height:100%; background:var(--green); z-index:3;
+}
+.compass-strip::after {
+  content:''; position:absolute; top:-1px; left:50%; transform:translateX(-50%);
+  border-left:5px solid transparent; border-right:5px solid transparent;
+  border-top:7px solid var(--green); z-index:4;
+}
+.compass-tape {
+  position:absolute; top:0; left:0; height:100%;
+  display:flex; align-items:center; white-space:nowrap;
+  will-change:transform; font-family:'Rajdhani',sans-serif;
+  font-size:.7rem; font-weight:600; color:rgba(255,255,255,.35); letter-spacing:2px;
+}
+.compass-tape .ctick { display:inline-flex; align-items:center; justify-content:center; width:13px; }
+.compass-tape .cardinal { color:#fff; font-weight:800; font-size:.82rem; text-shadow:0 0 8px rgba(255,255,255,.5); }
+.compass-tape .cardinal.active { color:var(--green); text-shadow:0 0 10px rgba(0,172,49,.8); }
+.compass-strip-fade-l,.compass-strip-fade-r { position:absolute; top:0; bottom:0; width:40px; z-index:2; pointer-events:none; }
+.compass-strip-fade-l { left:0;  background:linear-gradient(to right,var(--panel),transparent); }
+.compass-strip-fade-r { right:0; background:linear-gradient(to left, var(--panel),transparent); }
+.compass-location { display:flex; flex-direction:column; align-items:center; gap:2px; }
+.compass-street-row { display:flex; align-items:center; gap:6px; font-family:'Rajdhani',sans-serif; font-size:.82rem; font-weight:700; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,.9); }
+.compass-dir-badge { display:inline-flex; align-items:center; justify-content:center; width:22px; height:18px; background:rgba(0,172,49,.15); border:1px solid rgba(0,172,49,.4); border-radius:4px; font-family:'Orbitron',monospace; font-size:.58rem; font-weight:700; color:var(--green); flex-shrink:0; }
+.compass-street-name { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.compass-zone-row { font-family:'Rajdhani',sans-serif; font-size:.62rem; font-weight:600; color:rgba(255,255,255,.4); letter-spacing:.8px; text-shadow:0 1px 3px rgba(0,0,0,.8); }
+
+/* ═══════════════════════════════════════
+   WATERMARK
+═══════════════════════════════════════ */
+.watermark { font-family:'Orbitron',monospace; font-size:.9rem; font-weight:700; color:rgba(255,255,255,.9); letter-spacing:2px; text-shadow:0 2px 4px rgba(0,0,0,.5); }
+.job-display { margin-top:4px; display:flex; align-items:center; gap:5px; }
+.job-pill { font-family:'Rajdhani',sans-serif; font-size:.65rem; font-weight:700; letter-spacing:1px; padding:2px 7px; border-radius:4px; background:rgba(0,0,0,.5); color:var(--green); border-left:3px solid var(--green); }
+.job-rank { font-family:'Rajdhani',sans-serif; font-size:.65rem; font-weight:600; color:rgba(255,255,255,.6); text-transform:uppercase; }
+
+/* ═══════════════════════════════════════
+   CLOCK
+═══════════════════════════════════════ */
+.clock-time { font-family:'Orbitron',monospace; font-size:1rem; font-weight:700; color:#fff; letter-spacing:1px; text-align:right; text-shadow:0 2px 4px rgba(0,0,0,.5); }
+.clock-date { font-family:'Rajdhani',sans-serif; font-size:.63rem; font-weight:600; color:rgba(255,255,255,.6); letter-spacing:1px; margin-top:1px; text-align:right; }
+
+/* ═══════════════════════════════════════
+   MONEY
+═══════════════════════════════════════ */
+.money-row { display:flex; align-items:center; justify-content:flex-end; gap:5px; margin-bottom:2px; }
+.money-val { font-family:'Rajdhani',sans-serif; font-size:.85rem; font-weight:700; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.5); }
+.money-lbl { font-family:'Rajdhani',sans-serif; font-size:.55rem; font-weight:700; color:rgba(255,255,255,.4); text-transform:uppercase; }
+
+/* ═══════════════════════════════════════
+   HEALTH / ARMOR BARS  (screenshot style)
+═══════════════════════════════════════ */
+.sb {
+  border-radius:8px; background:rgba(0,0,0,.35);
+  position:relative; overflow:hidden; width:100%; height:100%;
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.bfh {
+  position:absolute; top:0; bottom:0; left:0; right:0;
+  transition:width .35s cubic-bezier(.4,0,.2,1); will-change:width;
+}
+.bval {
+  position:absolute; left:10px; top:50%; transform:translateY(-50%);
+  font-family:'Rajdhani',sans-serif; font-size:1.1rem; font-weight:800;
+  color:#fff; z-index:2; text-shadow:0 1px 4px rgba(0,0,0,.5);
+}
+.bi {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:38%; height:38%; z-index:2; opacity:.9;
+  filter:drop-shadow(0 1px 3px rgba(0,0,0,.4));
+}
+.bpct {
+  position:absolute; right:10px; top:50%; transform:translateY(-50%);
+  font-family:'Rajdhani',sans-serif; font-size:.75rem; font-weight:700;
+  color:rgba(255,255,255,.75); z-index:2;
+}
+@keyframes hpulse { 0%,100%{box-shadow:0 2px 8px rgba(0,0,0,.45)} 50%{box-shadow:0 0 14px rgba(34,197,94,.8),inset 0 0 10px rgba(34,197,94,.2)} }
+.sb.hp-critical { animation:hpulse 1.1s ease-in-out infinite; }
+
+/* ═══════════════════════════════════════
+   MIC WIDGET (pma-voice 3-mode)
+═══════════════════════════════════════ */
+.mic-widget {
+  height:100%; background:var(--panel); border:1px solid var(--panel-border);
+  border-radius:7px; display:flex; flex-direction:column;
+  align-items:center; justify-content:flex-end; padding:5px 4px 4px; gap:2px;
+  position:relative; overflow:hidden;
+}
+.mic-widget.mode-whisper { border-color:rgba(96,165,250,.4); }
+.mic-widget.mode-normal  { border-color:rgba(0,172,49,.4); }
+.mic-widget.mode-shout   { border-color:rgba(239,68,68,.4); }
+.mic-zones { display:flex; flex-direction:column-reverse; gap:2px; width:100%; flex:1; }
+.mic-zone { flex:1; border-radius:3px; background:rgba(255,255,255,.04); position:relative; overflow:hidden; min-height:0; }
+.mic-zone-fill { position:absolute; bottom:0; left:0; right:0; height:0%; transition:height .12s ease; border-radius:3px; }
+.mic-zone-s .mic-zone-fill { background:var(--red); }
+.mic-zone-n .mic-zone-fill { background:var(--green); }
+.mic-zone-w .mic-zone-fill { background:#60a5fa; }
+.mic-zone.zone-active { background:rgba(255,255,255,.08); outline:1px solid rgba(255,255,255,.12); }
+.mic-zone-label { position:absolute; bottom:1px; left:0; right:0; text-align:center; font-family:'Rajdhani',sans-serif; font-size:.36rem; font-weight:800; color:rgba(255,255,255,.3); letter-spacing:.3px; }
+.mic-icon-wrap { width:18px; height:18px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.mic-icon-wrap svg { width:14px; height:14px; transition:filter .2s; }
+
+/* ═══════════════════════════════════════
+   RADIO WIDGET
+═══════════════════════════════════════ */
+.radio-widget {
+  height:100%; background:var(--panel); border:1px solid var(--panel-border);
+  border-radius:7px; display:flex; flex-direction:column;
+  padding:5px 9px 4px; gap:2px; position:relative; overflow:hidden;
+}
+.radio-widget::before {
+  content:''; position:absolute; left:0; top:6px; bottom:6px; width:2px;
+  border-radius:1px; background:transparent; transition:background .2s;
+}
+.radio-widget.tx-active::before { background:var(--green); box-shadow:0 0 6px rgba(0,172,49,.7); }
+.radio-widget.jammed::before    { background:var(--red);   box-shadow:0 0 6px rgba(239,68,68,.5); }
+.radio-widget.jammed .rdot { background:var(--red); }
+.radio-top { display:flex; align-items:center; gap:5px; }
+.rdot { width:6px; height:6px; border-radius:50%; background:var(--green); flex-shrink:0; transition:background .2s; }
+.radio-widget.on-radio .rdot { animation:rBlink 1.2s ease-in-out infinite; }
+@keyframes rBlink { 0%,100%{opacity:1} 50%{opacity:.25} }
+.radio-ch-label { font-family:'Orbitron',monospace; font-size:.62rem; font-weight:700; color:var(--green); letter-spacing:.5px; transition:color .2s; }
+.radio-widget.jammed .radio-ch-label { color:var(--red); }
+.radio-tx-badge {
+  margin-left:auto; font-family:'Rajdhani',sans-serif; font-size:.52rem; font-weight:800;
+  letter-spacing:1px; padding:1px 4px; border-radius:3px;
+  background:rgba(0,172,49,0); color:rgba(0,172,49,0); border:1px solid transparent; transition:all .15s;
+}
+.radio-widget.tx-active .radio-tx-badge {
+  background:rgba(0,172,49,.2); color:var(--green); border-color:rgba(0,172,49,.4);
+  animation:txFlash .7s ease-in-out infinite;
+}
+@keyframes txFlash { 0%,100%{opacity:1} 50%{opacity:.5} }
+.radio-widget.jammed .radio-tx-badge { background:rgba(239,68,68,.15); color:var(--red); border-color:rgba(239,68,68,.3); animation:none; }
+.radio-name { font-family:'Rajdhani',sans-serif; font-size:.52rem; font-weight:600; color:rgba(255,255,255,.35); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:120px; letter-spacing:.3px; }
+.radio-talking-name { font-family:'Rajdhani',sans-serif; font-size:.5rem; font-weight:700; color:rgba(0,172,49,.8); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px; letter-spacing:.3px; display:none; }
+.radio-widget.someone-talking .radio-talking-name { display:block; }
+.radio-widget.someone-talking .radio-name { display:none; }
+.radio-signal { display:flex; gap:1px; align-items:flex-end; margin-left:auto; }
+.sig-bar { width:3px; border-radius:1px; background:rgba(255,255,255,.12); transition:background .3s; }
+.sig-bar:nth-child(1){height:5px;} .sig-bar:nth-child(2){height:8px;} .sig-bar:nth-child(3){height:11px;} .sig-bar:nth-child(4){height:14px;}
+.radio-signal.sig-4 .sig-bar { background:var(--green); }
+.radio-signal.sig-3 .sig-bar:nth-child(-n+3) { background:var(--green); }
+.radio-signal.sig-2 .sig-bar:nth-child(-n+2) { background:var(--orange); }
+.radio-signal.sig-1 .sig-bar:nth-child(1)    { background:var(--red); }
+.radio-signal.sig-0 .sig-bar                 { background:rgba(239,68,68,.3); }
+
+/* ═══════════════════════════════════════
+   VERTICAL STAT BARS (food/drink/stress/stamina)
+═══════════════════════════════════════ */
+.sb-v { border-radius:6px; background:var(--panel); border:1px solid var(--panel-border); position:relative; overflow:hidden; width:100%; height:100%; }
+.bfv  { position:absolute; bottom:0; left:0; right:0; transition:height .3s cubic-bezier(.4,0,.2,1); will-change:height; }
+.bi-s { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:50%; height:50%; z-index:2; opacity:.85; }
+
+/* ═══════════════════════════════════════
+   WEIGHT BAR
+═══════════════════════════════════════ */
+.wt-inner { height:100%; background:var(--panel); border:1px solid var(--panel-border); border-radius:6px; display:flex; flex-direction:column; justify-content:center; padding:4px 10px; }
+.wt-lr { display:flex; justify-content:space-between; align-items:center; }
+.wt-l  { font-family:'Rajdhani',sans-serif; font-size:.52rem; font-weight:700; color:rgba(255,255,255,.35); text-transform:uppercase; letter-spacing:.5px; }
+.wt-n  { font-family:'Rajdhani',sans-serif; font-size:.62rem; font-weight:700; color:#fff; }
+.wt-bar  { height:4px; background:rgba(255,255,255,.08); border-radius:2px; overflow:hidden; margin-top:3px; }
+.wt-fill { height:100%; background:var(--green); transition:width .3s,background .3s; border-radius:2px; }
+.wt-fill.heavy      { background:var(--orange); }
+.wt-fill.overweight { background:var(--red); }
+
+/* ═══════════════════════════════════════
+   UNIFIED VEHICLE CLUSTER
+═══════════════════════════════════════ */
+.speed-box {
+  background:var(--panel); border:1px solid var(--panel-border);
+  border-radius:12px; padding:9px 11px;
+  width:100%; height:100%; display:flex; flex-direction:column; gap:5px;
+  position:relative; overflow:hidden;
+  box-shadow:0 4px 24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.speed-box::before {
+  content:''; position:absolute; top:0; left:12px; right:12px; height:1px;
+  background:linear-gradient(to right,transparent,var(--green),transparent); opacity:.65;
+}
+
+/* Speed digits */
+.spd-top { display:flex; align-items:flex-start; justify-content:space-between; }
+.spd-digits { display:flex; gap:3px; }
+.spd-digit {
+  width:28px; height:38px;
+  background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.09); border-radius:5px;
+  display:flex; align-items:center; justify-content:center;
+  font-family:'Orbitron',monospace; font-size:1.65rem; font-weight:900; color:#fff;
+  transition:color .15s; text-shadow:0 0 14px rgba(255,255,255,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+.spd-digit.spd-flash { color:var(--red); }
+.spd-right { display:flex; flex-direction:column; align-items:flex-end; gap:3px; padding-top:2px; }
+.spd-unit-badge { font-family:'Rajdhani',sans-serif; font-size:.58rem; font-weight:800; color:rgba(255,255,255,.4); letter-spacing:1.5px; }
+.car-class  { font-family:'Rajdhani',sans-serif; font-size:.8rem; font-weight:800; color:var(--green); text-shadow:0 0 8px rgba(0,172,49,.4); }
+.gear-badge { font-family:'Orbitron',monospace; font-size:1.3rem; font-weight:900; color:var(--green); line-height:1; text-shadow:0 0 12px rgba(0,172,49,.5); }
+
+/* RPM segments */
+.rpm-bar-wrap { display:flex; flex-direction:column; gap:3px; }
+.rpm-label-row { display:flex; justify-content:space-between; align-items:center; }
+.rpm-label     { font-family:'Rajdhani',sans-serif; font-size:.48rem; font-weight:700; color:rgba(255,255,255,.22); letter-spacing:1px; }
+.rpm-val-label { font-family:'Orbitron',monospace; font-size:.48rem; font-weight:700; color:rgba(255,255,255,.3); }
+.seg-bar { display:flex; gap:2px; height:5px; }
+.seg     { flex:1; border-radius:1px; background:rgba(255,255,255,.06); transition:background 35ms linear; }
+.seg.sw  { background:#fff; }
+.seg.so  { background:var(--orange); }
+.seg.sr  { background:var(--red); box-shadow:0 0 4px var(--red); }
+
+/* Divider */
+.spd-divider { height:1px; background:rgba(255,255,255,.05); border-radius:1px; }
+
+/* Fuel / NOS bars inside cluster */
+.spd-bar-row { display:flex; flex-direction:column; gap:3px; }
+.spd-bar-header { display:flex; align-items:center; justify-content:space-between; }
+.spd-bar-icon-label {
+  display:flex; align-items:center; gap:5px;
+  font-family:'Rajdhani',sans-serif; font-size:.52rem; font-weight:800;
+  color:rgba(255,255,255,.32); letter-spacing:1px; text-transform:uppercase;
+}
+.spd-bar-val { font-family:'Orbitron',monospace; font-size:.52rem; font-weight:700; color:rgba(255,255,255,.55); }
+.spd-bar-track { height:5px; background:rgba(255,255,255,.07); border-radius:3px; overflow:hidden; }
+.spd-bar-fill-fuel { height:100%; background:var(--orange); border-radius:3px; transition:width .5s,background .4s; }
+@keyframes fwarn { 0%,100%{background:var(--orange)} 50%{background:#ef4444} }
+.spd-bar-fill-fuel.fuel-critical { animation:fwarn 1s ease-in-out infinite; }
+
+/* NOS row hidden when no NOS */
+.spd-nos-row { display:flex; flex-direction:column; gap:3px; transition:opacity .4s, max-height .4s; max-height:40px; overflow:hidden; }
+.spd-nos-row.nos-hidden { opacity:0; max-height:0; pointer-events:none; }
+.spd-bar-fill-nos  { height:100%; background:linear-gradient(to right,#3b82f6,#60a5fa); border-radius:3px; transition:width .4s cubic-bezier(.4,0,.2,1); box-shadow:0 0 10px rgba(59,130,246,.6), 0 0 20px rgba(59,130,246,.25); }
+@keyframes nosGlow { 0%,100%{box-shadow:0 0 8px rgba(59,130,246,.5),0 0 18px rgba(59,130,246,.2)} 50%{box-shadow:0 0 14px rgba(99,165,255,.9),0 0 28px rgba(59,130,246,.4)} }
+.spd-bar-fill-nos { animation:nosGlow 1.8s ease-in-out infinite; }
+
+/* Status badges row */
+.spd-status-row { display:flex; align-items:center; gap:5px; margin-top:1px; }
+.status-badge {
+  flex:1; height:18px; border-radius:5px;
+  border:1px solid rgba(255,255,255,.07); background:rgba(255,255,255,.03);
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  transition:border-color .25s,background .25s;
+}
+.status-badge.sb-on   { border-color:rgba(0,172,49,.3);  background:rgba(0,172,49,.07); }
+.status-badge.sb-off  { border-color:rgba(239,68,68,.3); background:rgba(239,68,68,.06); }
+.status-badge.sb-idle { border-color:rgba(255,255,255,.06); background:rgba(255,255,255,.02); }
+.sb-lbl { font-family:'Rajdhani',sans-serif; font-size:.46rem; font-weight:800; letter-spacing:.8px; color:rgba(255,255,255,.28); }
+.status-badge.sb-on  .sb-lbl { color:rgba(0,172,49,.7); }
+.status-badge.sb-off .sb-lbl { color:rgba(239,68,68,.7); }
+@keyframes sbWarnPulse {
+  0%,100%{ border-color:rgba(239,68,68,.35); box-shadow:none; }
+  50%    { border-color:var(--red); box-shadow:0 0 10px rgba(239,68,68,.3); }
+}
+.status-badge.sbt-warn-anim { animation:sbWarnPulse .75s ease-in-out infinite; }
+
+/* ═══════════════════════════════════════
+   EDIT MODE OUTLINES
+═══════════════════════════════════════ */
+.hw.editable { pointer-events:all !important; cursor:move !important; outline:1.5px dashed rgba(0,172,49,.45) !important; outline-offset:3px; transition:none !important; }
+.hw.editable:hover { outline-color:rgba(0,172,49,.85) !important; }
+.hw.editable.selected { outline:2px solid var(--green) !important; outline-offset:3px; box-shadow:0 0 20px rgba(0,172,49,.12); }
+.hw.dragging { z-index:500 !important; }
+.resize-handle { display:none; position:absolute; bottom:0; right:0; width:16px; height:16px; cursor:se-resize; z-index:20; background:linear-gradient(135deg,transparent 40%,rgba(0,172,49,.95) 40%); border-radius:0 0 4px 0; }
+.hw.editable .resize-handle { display:block; }
+.hw-label { position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); background:rgba(0,172,49,.9); color:#000; font-family:'Rajdhani',sans-serif; font-size:.56rem; font-weight:800; letter-spacing:1px; padding:2px 7px; border-radius:4px; white-space:nowrap; pointer-events:none; z-index:10; display:none; }
+.hw.editable.selected .hw-label { display:block; }
+
+/* ═══════════════════════════════════════
+   EDIT TRIGGER BUTTON
+═══════════════════════════════════════ */
+#editTrigger {
+  position:fixed; top:16px; left:50%; transform:translateX(-50%);
+  z-index:9100; height:34px; padding:0 16px; border-radius:20px;
+  background:rgba(0,172,49,.1); border:1px solid rgba(0,172,49,.28);
+  display:none; align-items:center; gap:8px;
+  cursor:pointer; transition:all .2s; backdrop-filter:blur(12px);
+}
+#editTrigger.visible { display:flex; }
+#editTrigger:hover   { background:rgba(0,172,49,.2); border-color:rgba(0,172,49,.6); }
+#editTrigger.active  { background:rgba(0,172,49,.18); border-color:var(--green); }
+#editTrigger svg { width:14px; height:14px; color:var(--green); flex-shrink:0; }
+#editTrigger .et-label { font-family:'Rajdhani',sans-serif; font-size:.68rem; font-weight:800; letter-spacing:1.5px; color:var(--green); }
+
+/* ═══════════════════════════════════════
+   EDIT PANEL
+═══════════════════════════════════════ */
+#editPanel {
+  position:fixed; top:50%; right:0; z-index:9000;
+  transform:translateY(-50%) translateX(266px);
+  width:260px; max-height:92vh;
+  background:var(--edit-panel);
+  border:1px solid rgba(255,255,255,.07); border-right:none; border-radius:14px 0 0 14px;
+  display:flex; flex-direction:column; overflow:hidden;
+  backdrop-filter:blur(32px);
+  transition:transform .3s cubic-bezier(.4,0,.2,1),opacity .3s;
+  opacity:0; pointer-events:none;
+  box-shadow:-10px 0 50px rgba(0,0,0,.7);
+}
+#editPanel.open { transform:translateY(-50%) translateX(0); opacity:1; pointer-events:all; }
+#editPanel.ep-floating { transform:none !important; transition:opacity .3s !important; }
+
+/* Header */
+.ep-header { padding:10px 12px 9px; border-bottom:1px solid rgba(255,255,255,.06); flex-shrink:0; display:flex; align-items:flex-start; justify-content:space-between; background:rgba(0,172,49,.03); cursor:grab; user-select:none; }
+.ep-header:active { cursor:grabbing; }
+.ep-brand { display:flex; align-items:center; gap:6px; }
+.ep-brand-name { font-family:'Orbitron',monospace; font-size:.65rem; font-weight:900; color:#fff; letter-spacing:2.5px; }
+.ep-brand-ver  { font-family:'Rajdhani',sans-serif; font-size:.5rem; font-weight:700; background:rgba(0,172,49,.18); color:var(--green); border:1px solid rgba(0,172,49,.28); border-radius:3px; padding:1px 4px; letter-spacing:1px; }
+.ep-drag-hint  { display:flex; align-items:center; gap:3px; font-family:'Rajdhani',sans-serif; font-size:.44rem; font-weight:600; color:rgba(255,255,255,.14); letter-spacing:1.5px; margin-top:2px; }
+.ep-drag-dots  { display:grid; grid-template-columns:repeat(3,3px); gap:2px; }
+.ep-drag-dots span { width:2px; height:2px; border-radius:50%; background:rgba(255,255,255,.2); display:block; }
+.ep-close { width:22px; height:22px; border-radius:5px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); cursor:pointer; display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.35); font-size:.8rem; transition:all .2s; flex-shrink:0; margin-top:1px; }
+.ep-close:hover { background:rgba(239,68,68,.15); border-color:rgba(239,68,68,.3); color:#ef4444; }
+.ep-accent { height:2px; flex-shrink:0; background:linear-gradient(to right,var(--green),rgba(0,172,49,.25),transparent); }
+
+/* Tabs */
+.ep-tabs { display:flex; gap:2px; padding:7px 8px 0; flex-shrink:0; }
+.ep-tab {
+  flex:1; padding:5px 3px; border-radius:6px 6px 0 0;
+  border:1px solid rgba(255,255,255,.06); border-bottom:none;
+  background:rgba(255,255,255,.02); font-family:'Rajdhani',sans-serif;
+  font-size:.52rem; font-weight:800; color:rgba(255,255,255,.28); letter-spacing:.8px;
+  cursor:pointer; text-align:center; transition:all .15s;
+  display:flex; align-items:center; justify-content:center; gap:4px;
+}
+.ep-tab svg { width:9px; height:9px; opacity:.6; }
+.ep-tab.active { background:rgba(0,172,49,.08); border-color:rgba(0,172,49,.2); color:var(--green); }
+.ep-tab.active svg { opacity:1; }
+.ep-tab-bar { height:1px; background:rgba(0,172,49,.1); flex-shrink:0; margin:0 8px; }
+
+/* Panel body */
+.ep-body { flex:1; overflow-y:auto; overflow-x:hidden; padding-bottom:6px; }
+.ep-body::-webkit-scrollbar { width:3px; }
+.ep-body::-webkit-scrollbar-track { background:transparent; }
+.ep-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,.09); border-radius:2px; }
+
+/* Section headers */
+.ep-section { padding:8px 11px 4px; }
+.ep-section-title { font-family:'Rajdhani',sans-serif; font-size:.5rem; font-weight:800; color:rgba(255,255,255,.2); letter-spacing:2px; text-transform:uppercase; display:flex; align-items:center; gap:7px; }
+.ep-section-title::after { content:''; flex:1; height:1px; background:rgba(255,255,255,.05); }
+.ep-section-icon { width:10px; height:10px; opacity:.45; }
+
+.ep-widget-row { display:flex; align-items:center; gap:8px; padding:5px 11px; cursor:pointer; transition:background .12s; border-bottom:1px solid rgba(255,255,255,.025); }
+.ep-widget-row:hover { background:rgba(255,255,255,.03); }
+.ep-widget-row.ep-selected { background:rgba(0,172,49,.06); }
+.ep-widget-row.ep-selected .ep-wname { color:#fff; }
+.ep-widget-icon { width:18px; height:18px; border-radius:4px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:all .15s; }
+.ep-widget-row.ep-selected .ep-widget-icon { background:rgba(0,172,49,.12); border-color:rgba(0,172,49,.28); }
+.ep-widget-icon svg { width:9px; height:9px; opacity:.5; }
+.ep-widget-row.ep-selected .ep-widget-icon svg { opacity:1; color:var(--green); }
+.ep-wname { font-family:'Rajdhani',sans-serif; font-size:.66rem; font-weight:700; color:rgba(255,255,255,.45); letter-spacing:.5px; flex:1; }
+.ep-toggle { width:30px; height:17px; border-radius:9px; position:relative; cursor:pointer; transition:background .2s; flex-shrink:0; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.1); }
+.ep-toggle.on { background:rgba(0,172,49,.42); border-color:rgba(0,172,49,.48); }
+.ep-toggle-knob { position:absolute; top:2px; left:2px; width:11px; height:11px; border-radius:50%; background:#fff; transition:left .2s; }
+.ep-toggle.on .ep-toggle-knob { left:15px; }
+
+.ep-props { margin:6px 8px; border-radius:8px; border:1px solid rgba(0,172,49,.14); background:rgba(0,172,49,.03); overflow:hidden; }
+.ep-props-header { padding:6px 10px; border-bottom:1px solid rgba(0,172,49,.09); display:flex; align-items:center; gap:7px; }
+.ep-props-wname  { font-family:'Rajdhani',sans-serif; font-size:.64rem; font-weight:800; color:#fff; letter-spacing:.5px; flex:1; text-transform:uppercase; }
+.ep-props-badge  { font-family:'Rajdhani',sans-serif; font-size:.48rem; font-weight:700; background:rgba(0,172,49,.18); color:var(--green); border:1px solid rgba(0,172,49,.28); border-radius:3px; padding:1px 4px; letter-spacing:1px; }
+.ep-props-body   { padding:8px 10px; }
+.ep-prop-row     { display:flex; gap:6px; margin-bottom:7px; }
+.ep-prop-field   { flex:1; }
+.ep-prop-field label { display:block; font-family:'Rajdhani',sans-serif; font-size:.46rem; font-weight:700; color:rgba(255,255,255,.25); letter-spacing:1px; margin-bottom:2px; text-transform:uppercase; }
+.ep-prop-field input[type="number"] { width:100%; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:4px; color:#fff; font-family:'Orbitron',monospace; font-size:.64rem; font-weight:700; padding:4px 6px; outline:none; transition:border-color .2s; }
+.ep-prop-field input[type="number"]:focus { border-color:rgba(0,172,49,.5); }
+.ep-prop-field input::-webkit-inner-spin-button { opacity:.35; }
+.ep-opacity-row .ep-sl-header { display:flex; justify-content:space-between; font-family:'Rajdhani',sans-serif; font-size:.46rem; font-weight:700; color:rgba(255,255,255,.25); letter-spacing:1px; margin-bottom:3px; text-transform:uppercase; }
+.ep-opacity-row .ep-sl-header span { color:rgba(255,255,255,.6); }
+.ep-opacity-row input[type="range"] { width:100%; accent-color:var(--green); height:12px; }
+.ep-opacity-row { margin-bottom:7px; }
+.ep-snap-label   { font-family:'Rajdhani',sans-serif; font-size:.46rem; font-weight:700; color:rgba(255,255,255,.22); letter-spacing:1.5px; margin-bottom:4px; text-transform:uppercase; }
+.ep-snap-grid    { display:grid; grid-template-columns:1fr 1fr 1fr; gap:3px; margin-bottom:7px; }
+.ep-snap-btn     { padding:5px 2px; border-radius:4px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.03); color:rgba(255,255,255,.38); font-family:'Rajdhani',sans-serif; font-size:.56rem; font-weight:700; letter-spacing:.5px; cursor:pointer; text-align:center; transition:all .15s; }
+.ep-snap-btn:hover { background:rgba(0,172,49,.1); border-color:rgba(0,172,49,.28); color:rgba(0,172,49,.9); }
+.ep-snap-active { background:rgba(0,172,49,.15) !important; border-color:rgba(0,172,49,.4) !important; color:var(--green) !important; }
+.ep-nudge-hint   { display:flex; align-items:center; gap:3px; justify-content:center; margin-bottom:4px; }
+.ep-nudge-hint span { font-family:'Rajdhani',sans-serif; font-size:.48rem; font-weight:600; color:rgba(255,255,255,.2); }
+.ep-kbd { font-family:'Orbitron',monospace; font-size:.42rem; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.11); border-radius:3px; padding:1px 3px; color:rgba(255,255,255,.35); }
+.ep-divider  { height:1px; background:rgba(255,255,255,.05); margin:5px 0; }
+.ep-reset-btn{ width:100%; padding:6px; border-radius:4px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.03); color:rgba(255,255,255,.4); font-family:'Rajdhani',sans-serif; font-size:.6rem; font-weight:700; letter-spacing:1px; cursor:pointer; transition:all .2s; text-align:center; }
+.ep-reset-btn:hover { background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.18); color:#fff; }
+.ep-hint { padding:12px 14px; font-family:'Rajdhani',sans-serif; font-size:.56rem; font-weight:600; color:rgba(255,255,255,.18); text-align:center; letter-spacing:.5px; line-height:1.7; }
+
+/* Theme swatches */
+.ep-theme-row { display:flex; gap:5px; padding:3px 0; flex-wrap:wrap; }
+.ep-theme-swatch { width:22px; height:22px; border-radius:5px; cursor:pointer; border:2px solid transparent; transition:all .15s; position:relative; }
+.ep-theme-swatch:hover { transform:scale(1.15); }
+.ep-theme-swatch.active { border-color:#fff; }
+.ep-theme-swatch.active::after { content:'✓'; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:.44rem; color:#fff; font-weight:800; }
+
+/* Global sliders */
+.ep-slider-row { margin-bottom:8px; }
+.ep-slider-hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:3px; }
+.ep-slider-lbl { font-family:'Rajdhani',sans-serif; font-size:.48rem; font-weight:700; color:rgba(255,255,255,.28); letter-spacing:1px; text-transform:uppercase; }
+.ep-slider-val { font-family:'Orbitron',monospace; font-size:.46rem; font-weight:700; color:rgba(255,255,255,.52); }
+.ep-slider { width:100%; accent-color:var(--green); height:12px; cursor:pointer; }
+.ep-opacity-presets { display:flex; gap:3px; margin-bottom:8px; }
+.ep-op-btn { flex:1; padding:4px 0; border-radius:4px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.03); color:rgba(255,255,255,.38); font-family:'Rajdhani',sans-serif; font-size:.54rem; font-weight:700; cursor:pointer; transition:all .15s; text-align:center; }
+.ep-op-btn:hover { background:rgba(0,172,49,.1); border-color:rgba(0,172,49,.28); color:var(--green); }
+
+/* Vehicle mode selector */
+.ep-mode-row { display:flex; gap:4px; margin-bottom:8px; }
+.ep-mode-btn { flex:1; padding:7px 3px; border-radius:6px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.03); color:rgba(255,255,255,.38); font-family:'Rajdhani',sans-serif; font-size:.56rem; font-weight:800; cursor:pointer; text-align:center; transition:all .15s; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.ep-mode-btn svg { width:15px; height:15px; opacity:.45; }
+.ep-mode-btn:hover { background:rgba(0,172,49,.08); border-color:rgba(0,172,49,.22); color:rgba(255,255,255,.65); }
+.ep-mode-btn.active { background:rgba(0,172,49,.12); border-color:rgba(0,172,49,.4); color:var(--green); }
+.ep-mode-btn.active svg { opacity:1; }
+
+/* Info card */
+.ep-info-card { margin:4px 8px; padding:7px 10px; border-radius:7px; border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.02); }
+.ep-info-row { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+.ep-info-row:last-child { margin-bottom:0; }
+.ep-info-dot  { width:3px; height:3px; border-radius:50%; background:var(--green); flex-shrink:0; }
+.ep-info-text { font-family:'Rajdhani',sans-serif; font-size:.54rem; font-weight:600; color:rgba(255,255,255,.3); letter-spacing:.3px; }
+
+/* Footer */
+.ep-footer { padding:8px 10px; border-top:1px solid rgba(255,255,255,.06); flex-shrink:0; display:flex; flex-direction:column; gap:5px; background:rgba(0,0,0,.15); }
+.ep-save-btn { width:100%; padding:8px; border-radius:7px; border:1px solid rgba(0,172,49,.42); background:rgba(0,172,49,.1); color:var(--green); font-family:'Rajdhani',sans-serif; font-size:.64rem; font-weight:800; letter-spacing:1.5px; cursor:pointer; transition:all .2s; display:flex; align-items:center; justify-content:center; gap:7px; }
+.ep-save-btn:hover { background:rgba(0,172,49,.2); border-color:var(--green); color:#fff; }
+.ep-save-btn svg { width:11px; height:11px; flex-shrink:0; }
+.ep-reset-all-btn { width:100%; padding:6px; border-radius:6px; border:1px solid rgba(239,68,68,.25); background:rgba(239,68,68,.04); color:rgba(239,68,68,.6); font-family:'Rajdhani',sans-serif; font-size:.6rem; font-weight:700; letter-spacing:1px; cursor:pointer; transition:all .2s; }
+.ep-reset-all-btn:hover { background:rgba(239,68,68,.12); border-color:rgba(239,68,68,.5); color:#ef4444; }
+
+/* Save toast */
+#saveToast { position:fixed; bottom:70px; left:50%; transform:translateX(-50%) translateY(20px); z-index:9999; background:rgba(0,172,49,.9); color:#000; font-family:'Rajdhani',sans-serif; font-size:.7rem; font-weight:800; letter-spacing:1.5px; padding:8px 20px; border-radius:20px; display:flex; align-items:center; gap:8px; opacity:0; pointer-events:none; transition:opacity .25s,transform .25s; backdrop-filter:blur(12px); }
+#saveToast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+#saveToast svg { width:14px; height:14px; }
+</style>
+</head>
+<body>
+
+<!-- ════ EDIT TRIGGER ════ -->
+<button id="editTrigger" title="HUD Layout Editor (F10)">
+  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+  </svg>
+  <span class="et-label" id="editTriggerLabel">EDIT HUD</span>
+</button>
+
+<!-- ════ SAVE TOAST ════ -->
+<div id="saveToast">
+  <svg fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+  LAYOUT SAVED
+</div>
+
+<!-- ════ EDIT PANEL ════ -->
+<div id="editPanel">
+  <div class="ep-header" id="epDragHandle">
+    <div>
+      <div class="ep-brand">
+        <span class="ep-brand-name">NLZ HUD</span>
+        <span class="ep-brand-ver">v10</span>
+      </div>
+      <div class="ep-drag-hint">
+        <div class="ep-drag-dots"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        DRAG TO MOVE
+      </div>
+    </div>
+    <div class="ep-close" id="epClose">✕</div>
+  </div>
+  <div class="ep-accent"></div>
+  <div class="ep-tabs">
+    <div class="ep-tab active" id="tabWidgets" onclick="switchTab('widgets')">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      WIDGETS
+    </div>
+    <div class="ep-tab" id="tabTheme" onclick="switchTab('theme')">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/><path d="M12 7a5 5 0 0 1 0 10"/></svg>
+      THEME
+    </div>
+    <div class="ep-tab" id="tabGlobal" onclick="switchTab('global')">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+      GLOBAL
+    </div>
+  </div>
+  <div class="ep-tab-bar"></div>
+  <div class="ep-body" id="epBody"></div>
+  <div class="ep-footer">
+    <button class="ep-save-btn" id="epSaveBtn">
+      <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+        <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+      </svg>
+      SAVE LAYOUT
+    </button>
+    <button class="ep-reset-all-btn" id="epResetAll">↺ RESET ALL POSITIONS</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     HUD WIDGETS
+══════════════════════════════════════ -->
+<div class="hud" id="hud">
+
+  <!-- WATERMARK -->
+  <div class="hw" id="hwWatermark">
+    <span class="hw-label">WATERMARK</span>
+    <div class="job-display">
+      <div class="job-pill" id="jobPill">CIVILIAN</div>
+      <div class="job-rank" id="jobRank">RANK 0</div>
+    </div>
+  </div>
+
+  <!-- COMPASS -->
+  <div class="hw" id="hwCompass">
+    <span class="hw-label">COMPASS</span>
+    <div class="compass-wrap">
+      <div class="compass-strip">
+        <div class="compass-tape" id="compassTape"></div>
+        <div class="compass-strip-fade-l"></div>
+        <div class="compass-strip-fade-r"></div>
+      </div>
+      <div class="compass-location">
+        <div class="compass-street-row">
+          <div class="compass-dir-badge" id="headingDir">N</div>
+          <span class="compass-street-name" id="street">Loading...</span>
+        </div>
+        <div class="compass-zone-row" id="zone">San Andreas</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLOCK -->
+  <div class="hw" id="hwClock">
+    <span class="hw-label">CLOCK</span>
+    <div class="clock-time" id="clockTime">00:00</div>
+    <div class="clock-date" id="clockDate">MON · JAN 01</div>
+  </div>
+
+  <!-- MONEY -->
+  <div class="hw" id="hwMoney">
+    <span class="hw-label">MONEY</span>
+    <div class="money-row"><span class="money-lbl">CASH</span><span class="money-val" id="mCash">$0</span></div>
+    <div class="money-row"><span class="money-lbl">BANK</span><span class="money-val" id="mBank">$0</span></div>
+  </div>
+
+  <!-- MIC (pma-voice) — same style as food/drink/stress/stamina -->
+  <div class="hw" id="hwMic">
+    <span class="hw-label">MIC</span>
+    <div class="sb-v" id="micWidget">
+      <!-- fill bar shows talk volume, color changes by mode -->
+      <div class="bfv" id="mzNfill" style="background:var(--green);height:0%;"></div>
+      <svg class="bi-s" id="micSvg" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" fill="rgba(255,255,255,.15)"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+      </svg>
+    </div>
+  </div>
+
+
+  <!-- HEALTH + ARMOR (stacked, ένα widget) -->
+  <div class="hw" id="hwHealth">
+    <span class="hw-label">HEALTH / ARMOR</span>
+    <div style="display:flex;flex-direction:column;gap:4px;width:100%;height:100%;">
+      <!-- ARMOR (πάνω) -->
+      <div class="sb" id="armorBar" style="flex:1;">
+        <div class="bfh" id="armorFill" style="background:#3b82f6;width:0%;"></div>
+        <span class="bval" id="armorVal">0</span>
+        <span class="bpct" id="armorPct">0%</span>
+        <svg class="bi" fill="white" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <!-- HEALTH (κάτω) -->
+      <div class="sb" id="healthBar" style="flex:1;">
+        <div class="bfh" id="healthFill" style="background:#22c55e;width:100%;"></div>
+        <span class="bval" id="healthVal">100</span>
+        <span class="bpct" id="healthPct">100%</span>
+        <svg class="bi" fill="white" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOD -->
+  <div class="hw" id="hwFood">
+    <span class="hw-label">FOOD</span>
+    <div class="sb-v">
+      <div class="bfv" id="foodFill" style="background:var(--orange);height:80%;"></div>
+      <svg class="bi-s" fill="white" viewBox="0 0 24 24"><path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/></svg>
+    </div>
+  </div>
+
+  <!-- DRINK -->
+  <div class="hw" id="hwDrink">
+    <span class="hw-label">DRINK</span>
+    <div class="sb-v">
+      <div class="bfv" id="drinkFill" style="background:var(--cyan);height:60%;"></div>
+      <svg class="bi-s" fill="white" viewBox="0 0 24 24"><path d="M20 3H4l4 9.5V19h-1v2h10v-2h-1v-6.5L20 3zm-4 10H8L5.5 5h13L20 5l-4 8z"/></svg>
+    </div>
+  </div>
+
+  <!-- STRESS -->
+  <div class="hw" id="hwStress">
+    <span class="hw-label">STRESS</span>
+    <div class="sb-v">
+      <div class="bfv" id="stressFill" style="background:linear-gradient(to top,#ec4899,#f97316);height:0%;"></div>
+      <svg class="bi-s" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <!-- head outline -->
+        <path d="M12 3a6 6 0 0 1 6 6c0 2.5-1.2 4.6-3 5.7V17a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1v-2.3C7.2 13.6 6 11.5 6 9a6 6 0 0 1 6-6z"/>
+        <!-- chin/neck -->
+        <path d="M10 21h4"/>
+        <path d="M12 18v3"/>
+        <!-- stress squiggle lines above head -->
+        <path d="M5 4.5 Q6 3 7 4.5" stroke-width="1.4"/>
+        <path d="M17 4.5 Q18 3 19 4.5" stroke-width="1.4"/>
+        <path d="M11 1.5 Q12 0 13 1.5" stroke-width="1.4"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- STAMINA -->
+  <div class="hw" id="hwStamina">
+    <span class="hw-label">STAMINA</span>
+    <div class="sb-v">
+      <div class="bfv" id="staminaFill" style="background:var(--green);height:100%;"></div>
+      <svg class="bi-s" fill="white" viewBox="0 0 24 24"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg>
+    </div>
+  </div>
+
+  <!-- WEIGHT -->
+  <div class="hw" id="hwWeight">
+    <span class="hw-label">WEIGHT</span>
+    <div class="wt-inner">
+      <div class="wt-lr">
+        <span class="wt-l">CARRY</span>
+        <span class="wt-n" id="weightVal">0/45</span>
+      </div>
+      <div class="wt-bar"><div class="wt-fill" id="weightFill" style="width:0%;"></div></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       UNIFIED VEHICLE CLUSTER
+       Speed · RPM · Fuel · NOS · Engine · Seatbelt · Cruise · Gear
+  ═══════════════════════════════════════ -->
+  <div class="hw" id="hwSpeedometer">
+    <span class="hw-label">VEHICLE CLUSTER</span>
+    <div class="speed-box">
+
+      <!-- Speed digits + right column (unit / class / gear) -->
+      <div class="spd-top">
+        <div class="spd-digits">
+          <div class="spd-digit" id="dg0">0</div>
+          <div class="spd-digit" id="dg1">0</div>
+          <div class="spd-digit" id="dg2">0</div>
+        </div>
+        <div class="spd-right">
+          <span class="spd-unit-badge" id="spdUnitBadge">KM/H</span>
+          <span class="car-class" id="carClass">—</span>
+          <span class="gear-badge" id="gearBadge">N</span>
+        </div>
+      </div>
+
+      <!-- RPM bar -->
+      <div class="rpm-bar-wrap">
+        <div class="rpm-label-row">
+          <span class="rpm-label">RPM</span>
+          <span class="rpm-val-label" id="rpmValLabel">0%</span>
+        </div>
+        <div class="seg-bar" id="segBar"></div>
+      </div>
+
+      <div class="spd-divider"></div>
+
+      <!-- FUEL -->
+      <div class="spd-bar-row">
+        <div class="spd-bar-header">
+          <div class="spd-bar-icon-label">
+            <svg viewBox="0 0 24 24" fill="none" style="width:11px;height:11px;flex-shrink:0;">
+              <path d="M3 22V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v18" stroke="var(--orange)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M3 22h11" stroke="var(--orange)" stroke-width="1.8" stroke-linecap="round"/>
+              <rect x="5" y="6" width="5" height="4" rx=".5" fill="rgba(249,115,22,.2)" stroke="var(--orange)" stroke-width="1.2"/>
+              <path d="M14 7h3a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1v0a1 1 0 0 0 1-1V8" stroke="var(--orange)" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            FUEL
+          </div>
+          <span class="spd-bar-val" id="fuelPct">100%</span>
+        </div>
+        <div class="spd-bar-track"><div class="spd-bar-fill-fuel" id="fuelBar" style="width:100%;"></div></div>
+      </div>
+
+      <!-- NOS (hidden when 0) -->
+      <div class="spd-nos-row nos-hidden" id="nosRow">
+        <div class="spd-bar-header">
+          <div class="spd-bar-icon-label">
+            <svg viewBox="0 0 24 24" fill="none" style="width:11px;height:11px;flex-shrink:0;">
+              <path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z" fill="rgba(59,130,246,.35)" stroke="#60a5fa" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+            NITROUS
+          </div>
+          <span class="spd-bar-val" style="color:#60a5fa;font-weight:900;text-shadow:0 0 8px rgba(96,165,250,.6);" id="nosVal">0%</span>
+        </div>
+        <div class="spd-bar-track"><div class="spd-bar-fill-nos" id="nosFill" style="width:0%;"></div></div>
+      </div>
+
+      <div class="spd-divider"></div>
+
+      <!-- Status row: Engine · Seatbelt · Cruise -->
+      <div class="spd-status-row">
+
+        <!-- ENGINE -->
+        <div class="status-badge sb-on" id="engBadge">
+          <svg id="engIcon" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.7" style="width:13px;height:13px;">
+            <rect x="3" y="8" width="14" height="9" rx="1.5" stroke="currentColor"/>
+            <path d="M17 11h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M7 8V6M11 8V6M15 8V6" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M3 13H1" stroke="currentColor" stroke-linecap="round"/>
+            <rect x="6" y="10.5" width="3" height="4" rx=".5" fill="rgba(0,172,49,.3)" stroke="currentColor" stroke-width=".9"/>
+          </svg>
+          <span class="sb-lbl">ENG</span>
+        </div>
+
+        <!-- SEATBELT -->
+        <div class="status-badge sb-on" id="sbtBadge">
+          <svg id="sbtIcon" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.7" style="width:13px;height:13px;">
+            <circle cx="12" cy="4.5" r="2" stroke="currentColor" fill="none"/>
+            <path d="M9 8l-2 12" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M7 20h8" stroke="currentColor" stroke-linecap="round"/>
+            <path d="M10 9L16 18" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"/>
+            <rect x="10.5" y="13" width="4.5" height="3" rx="1" stroke="currentColor" fill="rgba(0,172,49,.3)" stroke-width="1.2"/>
+          </svg>
+          <span class="sb-lbl">BELT</span>
+        </div>
+
+        <!-- CRUISE -->
+        <div class="status-badge sb-idle" id="cruiseBadge">
+          <svg id="cruiseIcon" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.7" style="width:13px;height:13px;">
+            <circle cx="12" cy="13" r="7" stroke="currentColor"/>
+            <path d="M12 13l3.5-3.5" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
+            <circle cx="12" cy="13" r="1.2" fill="currentColor"/>
+            <path d="M5.5 13H7M17 13h1.5M12 6.5V8" stroke="currentColor" stroke-linecap="round" stroke-width="1.3"/>
+          </svg>
+          <span class="sb-lbl">CRUISE</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div><!-- end .hud -->
+
+<!-- ══════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════ -->
+<script>
+'use strict';
+
+/* ─── DOM CACHE ─── */
+const $ = id => document.getElementById(id);
+const EL = {
+  hud:$('hud'),
+  clockTime:$('clockTime'), clockDate:$('clockDate'),
+  mCash:$('mCash'), mBank:$('mBank'),
+  headingDir:$('headingDir'), street:$('street'), zone:$('zone'), hwCompass:$('hwCompass'),
+  healthFill:$('healthFill'), healthVal:$('healthVal'), healthPct:$('healthPct'), healthBar:$('healthBar'),
+  armorFill:$('armorFill'),  armorVal:$('armorVal'),  armorPct:$('armorPct'),
+  staminaFill:$('staminaFill'), stressFillEl:$('stressFill'),
+  foodFill:$('foodFill'), drinkFill:$('drinkFill'),
+  weightFill:$('weightFill'), weightVal:$('weightVal'),
+  micWidget:$('micWidget'),
+  mzNfill:$('mzNfill'),
+  micSvg:$('micSvg'),
+  jobPill:$('jobPill'), jobRank:$('jobRank'),
+  hwSpeedometer:$('hwSpeedometer'),
+  dg0:$('dg0'),dg1:$('dg1'),dg2:$('dg2'),
+  spdUnitBadge:$('spdUnitBadge'), carClass:$('carClass'), gearBadge:$('gearBadge'),
+  fuelPct:$('fuelPct'), fuelBar:$('fuelBar'),
+  nosVal:$('nosVal'), nosFill:$('nosFill'), nosRow:$('nosRow'),
+  engBadge:$('engBadge'), engIcon:$('engIcon'),
+  sbtBadge:$('sbtBadge'), sbtIcon:$('sbtIcon'),
+  cruiseBadge:$('cruiseBadge'), cruiseIcon:$('cruiseIcon'),
+  segBar:$('segBar'), rpmValLabel:$('rpmValLabel'),
+};
+
+/* ─── COMPASS ─── */
+(function buildCompassTape(){
+  const tape=$('compassTape'), STRIP_W=208;
+  const cards={0:'N',45:'NE',90:'E',135:'SE',180:'S',225:'SW',270:'W',315:'NW'};
+  const loop=()=>{let h='';for(let d=0;d<360;d+=5){const lb=cards[d];if(lb)h+=`<span class="ctick cardinal" data-deg="${d}">${lb}</span>`;else{const maj=d%15===0;h+=`<span class="ctick" style="font-size:${maj?'.6rem':'.55rem'};opacity:${maj?'.45':'.2'};">${maj?d:'·'}</span>`;}}return h;};
+  tape.innerHTML=loop()+loop()+loop();
+  const LOOP_W=72*13; let curH=0,tgtH=0,raf=null;
+  const dirs=['N','NE','E','SE','S','SW','W','NW'];
+  const cEls=tape.querySelectorAll('.cardinal');
+  const upd=h=>{h=((h%360)+360)%360;tape.style.transform=`translateX(${-(LOOP_W+(h/360)*LOOP_W-STRIP_W/2)}px)`;cEls.forEach(e=>{const d=+e.dataset.deg;e.classList.toggle('active',Math.abs(((d-h+540)%360)-180)<22.5);});EL.headingDir.textContent=dirs[Math.round(h/45)%8];};
+  const anim=()=>{let diff=tgtH-curH;if(diff>180)diff-=360;if(diff<-180)diff+=360;curH+=diff*0.12;curH=((curH%360)+360)%360;upd(curH);if(Math.abs(diff)>0.2)raf=requestAnimationFrame(anim);else{curH=tgtH;upd(curH);raf=null;}};
+  window._setHeading=deg=>{tgtH=((deg%360)+360)%360;if(!raf)raf=requestAnimationFrame(anim);};
+  upd(0);
+})();
+
+/* ─── RPM SEGMENTS ─── */
+const SEG=20,SEG_O=13,SEG_R=17;
+{const f=document.createDocumentFragment();for(let i=0;i<SEG;i++){const s=document.createElement('div');s.className='seg';f.appendChild(s);}EL.segBar.appendChild(f);}
+const segs=EL.segBar.querySelectorAll('.seg');
+let rpmT=0,rpmC=0,rpmR=null;
+const lerpRpm=()=>{
+  const d=rpmT-rpmC;
+  // Rise fast, fall fast on gear-change (drop target detected by big negative jump)
+  const rate=d>0?0.22:0.28;
+  rpmC+=d*rate;
+  const p=Math.max(0,Math.min(100,rpmC)),fl=Math.round(p/100*SEG);
+  for(let i=0;i<SEG;i++){const c=i<fl?(i>=SEG_R?'seg sr':i>=SEG_O?'seg so':'seg sw'):'seg';if(segs[i].className!==c)segs[i].className=c;}
+  if(EL.rpmValLabel)EL.rpmValLabel.textContent=Math.round(p)+'%';
+  if(Math.abs(d)>.15)rpmR=requestAnimationFrame(lerpRpm);else{rpmC=rpmT;rpmR=null;}
+};
+
+/* Realistic RPM calculation:
+   Each gear covers a portion of speedMax. Within a gear, RPM climbs from
+   ~30% (just after upshift) to ~95% (redline = next upshift).
+   On upshift the RPM drops back to ~30%, simulating a real gearbox. */
+let _prevGear=-1,_prevRpmBase=30;
+const setRpmT=(speed,speedMax,gearStr)=>{
+  const maxSpd=Math.max(1,speedMax);
+  // Parse gear: N=0, R=-1, 1-8 numeric
+  let gear=0;
+  if(gearStr==='N'||gearStr===undefined||gearStr===null)gear=0;
+  else if(gearStr==='R')gear=-1;
+  else gear=parseInt(gearStr)||1;
+
+  if(gear<=0){
+    // Neutral / reverse: idle RPM ~15-20%
+    rpmT=speed>2?18:12;
+  } else {
+    const totalGears=6;
+    const gearN=Math.max(1,Math.min(gear,totalGears));
+    // Speed range for this gear
+    const gearSpan=maxSpd/totalGears;
+    const gearMin=(gearN-1)*gearSpan;
+    const gearMax=gearN*gearSpan;
+    // How far within this gear (0-1)
+    const progress=Math.max(0,Math.min(1,(speed-gearMin)/Math.max(1,gearSpan)));
+    // RPM climbs from ~28% at gear entry to ~92% at redline
+    const rpmRaw=28+progress*64;
+
+    // Detect upshift: gear increased → apply drop effect
+    if(gear!==_prevGear&&_prevGear>0&&gear>_prevGear){
+      // Snap target down immediately (fall lerp will handle smoothing)
+      rpmC=Math.min(rpmC,35);
+    }
+    _prevGear=gear;
+    rpmT=Math.min(100,rpmRaw);
+  }
+  if(!rpmR)rpmR=requestAnimationFrame(lerpRpm);
+};
+
+/* ─── WIDGET REGISTRY ─── */
+const PLAYER_WIDGETS=[
+  {id:'hwWatermark',name:'Watermark',   icon:'<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>'},
+  {id:'hwCompass', name:'Compass',      icon:'<circle cx="12" cy="12" r="10"/><polygon points="12 2 14.39 8 20 8 15.8 11.37 17.56 17 12 14 6.44 17 8.2 11.37 4 8 9.61 8 12 2"/>'},
+  {id:'hwClock',   name:'Clock',        icon:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'},
+  {id:'hwMoney',   name:'Money',        icon:'<rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/>'},
+  {id:'hwMic',     name:'Microphone',   icon:'<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>'},
+  {id:'hwHealth',  name:'Health / Armor', icon:'<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>'},
+  {id:'hwFood',    name:'Food',         icon:'<path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/>'},
+  {id:'hwDrink',   name:'Drink',        icon:'<path d="M20 3H4l4 9.5V19h-1v2h10v-2h-1v-6.5L20 3zm-4 10H8L5.5 5h13L20 5l-4 8z"/>'},
+  {id:'hwStress',  name:'Stress',       icon:'<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>'},
+  {id:'hwStamina', name:'Stamina',      icon:'<path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/>'},
+  {id:'hwWeight',  name:'Weight',       icon:'<path d="M6 2h12l2 7H4L6 2z"/><rect x="3" y="9" width="18" height="13" rx="2"/>'},
+];
+const VEHICLE_WIDGETS=[
+  {id:'hwSpeedometer',name:'Vehicle Cluster',icon:'<circle cx="12" cy="12" r="10"/><path d="M12 12l3.5-3.5" stroke-linecap="round" stroke-width="2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'},
+];
+const ALL_WIDGETS=[...PLAYER_WIDGETS,...VEHICLE_WIDGETS];
+const visibility={};
+ALL_WIDGETS.forEach(m=>visibility[m.id]=true);
+
+/* ─── EDIT MODE STATE ─── */
+let editMode=false, selectedId=null, activeTab='widgets';
+let hudOpacity=100, currentTheme='pink', vehicleMode='car';
+let skewMode='none', skewDeg=-8; // skewMode: 'none'|'all'|'speedometer'
+const allWEls=Array.from(document.querySelectorAll('.hw'));
+
+function freezePos(el){const r=el.getBoundingClientRect();el.style.left=Math.round(r.left)+'px';el.style.top=Math.round(r.top)+'px';el.style.right='auto';el.style.bottom='auto';el.style.transform='none';}
+
+/* Drag & Resize */
+allWEls.forEach(el=>{
+  const h=document.createElement('div');h.className='resize-handle';el.appendChild(h);
+  let mode=null,sX,sY,sL,sT,sW,sH;
+  el.addEventListener('mousedown',e=>{if(!editMode)return;e.preventDefault();e.stopPropagation();freezePos(el);const r=el.getBoundingClientRect();sX=e.clientX;sY=e.clientY;sL=parseInt(el.style.left)||0;sT=parseInt(el.style.top)||0;sW=r.width;sH=r.height;mode=(e.target===h||h.contains(e.target))?'resize':'drag';if(mode==='drag')el.classList.add('dragging');selWidget(el.id);});
+  el.addEventListener('click',e=>{if(!editMode)return;e.stopPropagation();selWidget(el.id);});
+  document.addEventListener('mousemove',e=>{if(!editMode||!mode)return;const dx=e.clientX-sX,dy=e.clientY-sY;if(mode==='drag'){el.style.left=Math.max(0,Math.round(sL+dx))+'px';el.style.top=Math.max(0,Math.round(sT+dy))+'px';}else{el.style.width=Math.max(20,Math.round(sW+dx))+'px';el.style.height=Math.max(10,Math.round(sH+dy))+'px';}if(selectedId===el.id)refreshProps();});
+  document.addEventListener('mouseup',()=>{if(mode){el.classList.remove('dragging');refreshProps();}mode=null;});
+});
+
+/* Panel refs */
+const editPanel=$('editPanel'),editTrigger=$('editTrigger'),epBody=$('epBody'),epClose=$('epClose'),epSaveBtn=$('epSaveBtn'),epResetAll=$('epResetAll'),saveToast=$('saveToast');
+
+function openEditor(){editMode=true;editPanel.classList.add('open');editTrigger.classList.add('active');editTrigger.querySelector('.et-label').textContent='CLOSE EDITOR';EL.hud.style.opacity='1';allWEls.forEach(el=>{if(visibility[el.id]!==false)el.classList.add('editable');});renderBody();try{fetch(`https://${GetParentResourceName()}/openEditor`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});}catch(e){}}
+function closeEditor(){editMode=false;selectedId=null;editPanel.classList.remove('open');editTrigger.classList.remove('active');editTrigger.querySelector('.et-label').textContent='EDIT HUD';allWEls.forEach(el=>el.classList.remove('editable','dragging','selected'));try{fetch(`https://${GetParentResourceName()}/closeEditor`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});}catch(e){}}
+function selWidget(id){selectedId=id;allWEls.forEach(el=>el.classList.toggle('selected',el.id===id));renderBody();}
+
+/* ─── Panel body rendering ─── */
+function wIcon(m){return `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" style="width:10px;height:10px;">${m.icon||'<circle cx="12" cy="12" r="4"/>'}</svg>`;}
+
+function renderBody(){
+  if(activeTab==='theme'){renderTheme();return;}
+  if(activeTab==='global'){renderGlobal();return;}
+  let h='';
+  h+=`<div class="ep-section"><div class="ep-section-title"><svg class="ep-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>PLAYER</div></div>`;
+  PLAYER_WIDGETS.forEach(m=>h+=wRow(m));
+  h+=`<div class="ep-section" style="margin-top:4px;"><div class="ep-section-title"><svg class="ep-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v4h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>VEHICLE</div></div>`;
+  VEHICLE_WIDGETS.forEach(m=>h+=wRow(m));
+  if(selectedId){
+    const meta=ALL_WIDGETS.find(m=>m.id===selectedId);const el=$(selectedId);
+    if(el&&meta){
+      const r=el.getBoundingClientRect();
+      const x=Math.round(parseInt(el.style.left)||r.left),y=Math.round(parseInt(el.style.top)||r.top);
+      const w=Math.round(r.width),hh=Math.round(r.height),op=Math.round(parseFloat(el.style.opacity||1)*100);
+      h+=`<div style="padding:8px 8px 2px;"><div class="ep-props"><div class="ep-props-header"><span class="ep-props-wname">${meta.name}</span><span class="ep-props-badge">SELECTED</span></div><div class="ep-props-body">
+        <div class="ep-prop-row"><div class="ep-prop-field"><label>X — LEFT</label><input type="number" id="ci_x" value="${x}" onchange="applyPos()"></div><div class="ep-prop-field"><label>Y — TOP</label><input type="number" id="ci_y" value="${y}" onchange="applyPos()"></div></div>
+        <div class="ep-prop-row"><div class="ep-prop-field"><label>WIDTH</label><input type="number" id="ci_w" value="${w}" onchange="applySize()"></div><div class="ep-prop-field"><label>HEIGHT</label><input type="number" id="ci_h" value="${hh}" onchange="applySize()"></div></div>
+        <div class="ep-opacity-row"><div class="ep-sl-header">OPACITY <span id="op_lbl">${op}%</span></div><input type="range" min="0" max="100" value="${op}" id="ci_op" oninput="applyOp(this.value)"></div>
+        <div class="ep-divider"></div>
+        <div class="ep-snap-label">SNAP TO CORNER</div>
+        <div class="ep-snap-grid"><button class="ep-snap-btn" onclick="snapTo('tl')">↖ TL</button><button class="ep-snap-btn" onclick="snapTo('tc')">↑ TC</button><button class="ep-snap-btn" onclick="snapTo('tr')">↗ TR</button><button class="ep-snap-btn" onclick="snapTo('bl')">↙ BL</button><button class="ep-snap-btn" onclick="snapTo('bc')">↓ BC</button><button class="ep-snap-btn" onclick="snapTo('br')">↘ BR</button></div>
+        <div class="ep-nudge-hint"><span class="ep-kbd">ARROWS</span><span>1px</span><span class="ep-kbd">SHIFT</span><span>10px</span><span class="ep-kbd">CTRL</span><span>50px</span></div>
+        <div class="ep-divider"></div><button class="ep-reset-btn" onclick="resetWPos()">↺ RESET POSITION</button>
+      </div></div></div>`;
+    }
+  }else{h+=`<div class="ep-hint">Select a widget on screen<br>or from the list above<br>to edit its position and size</div>`;}
+  epBody.innerHTML=h;
+}
+function wRow(m){const on=visibility[m.id]!==false,sel=selectedId===m.id;return `<div class="ep-widget-row${sel?' ep-selected':''}" onclick="handleRow('${m.id}')"><div class="ep-widget-icon">${wIcon(m)}</div><span class="ep-wname">${m.name.toUpperCase()}</span><div class="ep-toggle${on?' on':''}" onclick="event.stopPropagation();togW('${m.id}')"><div class="ep-toggle-knob"></div></div></div>`;}
+function refreshProps(){if(!selectedId)return;const el=$(selectedId);if(!el)return;const r=el.getBoundingClientRect();const s=(id,v)=>{const e=$(id);if(e)e.value=v;};s('ci_x',Math.round(parseInt(el.style.left)||r.left));s('ci_y',Math.round(parseInt(el.style.top)||r.top));s('ci_w',Math.round(r.width));s('ci_h',Math.round(r.height));}
+function handleRow(id){const el=$(id);if(!el)return;selWidget(id);if(!el.classList.contains('editable')&&visibility[id]!==false)el.classList.add('editable');}
+function togW(id){visibility[id]=!visibility[id];const el=$(id);if(!el)return;el.style.opacity=visibility[id]?'1':'0';el.style.pointerEvents=visibility[id]?'':'none';if(visibility[id]&&editMode)el.classList.add('editable');else el.classList.remove('editable');renderBody();}
+function applyPos(){const el=$(selectedId);if(!el)return;freezePos(el);el.style.left=(parseInt($('ci_x').value)||0)+'px';el.style.top=(parseInt($('ci_y').value)||0)+'px';}
+function applySize(){const el=$(selectedId);if(!el)return;el.style.width=(parseInt($('ci_w').value)||50)+'px';el.style.height=(parseInt($('ci_h').value)||20)+'px';}
+function applyOp(v){const el=$(selectedId);if(!el)return;el.style.opacity=v/100;const l=$('op_lbl');if(l)l.textContent=v+'%';}
+function snapTo(p){const el=$(selectedId);if(!el)return;freezePos(el);const r=el.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight,pd=16;const m={tl:{l:pd,t:pd},tr:{l:vw-r.width-pd,t:pd},bl:{l:pd,t:vh-r.height-pd},br:{l:vw-r.width-pd,t:vh-r.height-pd},tc:{l:(vw-r.width)/2,t:pd},bc:{l:(vw-r.width)/2,t:vh-r.height-pd}};const pp=m[p];el.style.left=Math.round(pp.l)+'px';el.style.top=Math.round(pp.t)+'px';refreshProps();}
+function resetWPos(){const el=$(selectedId);if(!el)return;['left','top','right','bottom','transform','width','height'].forEach(k=>el.style[k]='');setTimeout(()=>{freezePos(el);refreshProps();},50);}
+
+/* ─── Themes ─── */
+const THEMES={
+  pink:    {accent:'#f472b6', label:'Pink'},
+  rose:    {accent:'#fb7185', label:'Rose'},
+  hotpink: {accent:'#ec4899', label:'Hot Pink'},
+  magenta: {accent:'#e879f9', label:'Magenta'},
+  lavender:{accent:'#c084fc', label:'Lavender'},
+  purple:  {accent:'#a855f7', label:'Purple'},
+  violet:  {accent:'#7c3aed', label:'Violet'},
+  blue:    {accent:'#3b82f6', label:'Blue'},
+  sky:     {accent:'#38bdf8', label:'Sky'},
+  cyan:    {accent:'#06b6d4', label:'Cyan'},
+  teal:    {accent:'#14b8a6', label:'Teal'},
+  green:   {accent:'#00ac31', label:'Green'},
+  lime:    {accent:'#84cc16', label:'Lime'},
+  yellow:  {accent:'#eab308', label:'Yellow'},
+  gold:    {accent:'#f59e0b', label:'Gold'},
+  orange:  {accent:'#f97316', label:'Orange'},
+  red:     {accent:'#ef4444', label:'Red'},
+  white:   {accent:'#e5e7eb', label:'White'},
+};
+function applyTheme(n){currentTheme=n;const t=THEMES[n];if(!t)return;document.documentElement.style.setProperty('--green',t.accent);renderBody();}
+
+function renderTheme(){
+  const sw=Object.entries(THEMES).map(([k,t])=>`
+    <div class="ep-theme-swatch${currentTheme===k?' active':''}" style="background:${t.accent};" onclick="applyTheme('${k}')" title="${t.label}">
+      ${currentTheme===k?'<span style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:.44rem;color:#fff;font-weight:900;text-shadow:0 1px 3px rgba(0,0,0,.8);">✓</span>':''}
+    </div>`).join('');
+  epBody.innerHTML=`
+    <div class="ep-section"><div class="ep-section-title">ACCENT COLOR</div></div>
+    <div style="padding:5px 10px 10px;">
+      <div style="font-family:'Rajdhani',sans-serif;font-size:.5rem;font-weight:700;color:rgba(255,255,255,.22);letter-spacing:1px;margin-bottom:6px;text-transform:uppercase;">
+        ACTIVE: <span style="color:var(--green);">${THEMES[currentTheme]?.label||currentTheme}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;">${sw}</div>
+    </div>
+    <div class="ep-section"><div class="ep-section-title">PANEL STYLE</div></div>
+    <div style="padding:4px 8px 8px;display:flex;gap:4px;">
+      <button class="ep-snap-btn" style="flex:1;" onclick="setPStyle('dark')">◼ DARK</button>
+      <button class="ep-snap-btn" style="flex:1;" onclick="setPStyle('darker')">⬛ DARKER</button>
+      <button class="ep-snap-btn" style="flex:1;" onclick="setPStyle('frost')">❄ FROST</button>
+    </div>`;
+}
+
+function renderGlobal(){
+  const P=`style="padding:4px 8px 8px;"`;
+  const P2=`style="padding:4px 8px 6px;"`;
+  epBody.innerHTML=`
+    <div class="ep-section"><div class="ep-section-title">VEHICLE MODE</div></div>
+    <div ${P}>
+      <div class="ep-mode-row">
+        <button class="ep-mode-btn${vehicleMode==='car'?' active':''}" onclick="setVehicleMode('car')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v4h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>CAR
+        </button>
+        <button class="ep-mode-btn${vehicleMode==='bike'?' active':''}" onclick="setVehicleMode('bike')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><path d="M15 6h-3.5l-2 4H5"/><path d="M8 6l3 5.5"/><path d="M18.5 17.5L14 10"/></svg>BIKE
+        </button>
+      </div>
+    </div>
+
+    <div class="ep-section"><div class="ep-section-title">HUD OPACITY</div></div>
+    <div ${P}>
+      <div class="ep-slider-row" style="margin-bottom:5px;">
+        <div class="ep-slider-hdr"><span class="ep-slider-lbl">OPACITY</span><span class="ep-slider-val" id="gopVal">${hudOpacity}%</span></div>
+        <input type="range" class="ep-slider" min="10" max="100" value="${hudOpacity}" oninput="applyGOp(parseInt(this.value))">
+      </div>
+      <div class="ep-opacity-presets" style="margin-bottom:0;">
+        <button class="ep-op-btn" onclick="applyGOp(50)">50%</button>
+        <button class="ep-op-btn" onclick="applyGOp(70)">70%</button>
+        <button class="ep-op-btn" onclick="applyGOp(85)">85%</button>
+        <button class="ep-op-btn" onclick="applyGOp(100)">100%</button>
+      </div>
+    </div>
+
+    <div class="ep-section"><div class="ep-section-title">SKEW STYLE</div></div>
+    <div ${P}>
+      <div style="display:flex;gap:3px;margin-bottom:6px;">
+        <button class="ep-snap-btn${skewMode==='none'?' ep-snap-active':''}" style="flex:1;font-size:.54rem;" onclick="applySkew('none',skewDeg)">OFF</button>
+        <button class="ep-snap-btn${skewMode==='speedometer'?' ep-snap-active':''}" style="flex:1;font-size:.54rem;" onclick="applySkew('speedometer',skewDeg)">SPEED</button>
+        <button class="ep-snap-btn${skewMode==='all'?' ep-snap-active':''}" style="flex:1;font-size:.54rem;" onclick="applySkew('all',skewDeg)">ALL</button>
+      </div>
+      <div class="ep-slider-row" style="margin-bottom:0;">
+        <div class="ep-slider-hdr"><span class="ep-slider-lbl">ANGLE</span><span class="ep-slider-val" id="skewDegLbl">${skewDeg}°</span></div>
+        <input type="range" class="ep-slider" min="-20" max="20" value="${skewDeg}" oninput="skewDeg=parseInt(this.value);applySkew(skewMode,skewDeg)">
+      </div>
+    </div>
+
+    <div class="ep-section"><div class="ep-section-title">SPEED UNIT</div></div>
+    <div ${P2} style="display:flex;gap:4px;padding:4px 8px 6px;">
+      <button class="ep-snap-btn" style="flex:1;" onclick="setUnit('KM/H')">KM/H</button>
+      <button class="ep-snap-btn" style="flex:1;" onclick="setUnit('MPH')">MPH</button>
+    </div>
+
+    <div class="ep-section"><div class="ep-section-title">WIDGETS</div></div>
+    <div style="padding:4px 8px 6px;display:flex;gap:4px;">
+      <button class="ep-snap-btn" style="flex:1;" onclick="setAllVis(true)">SHOW ALL</button>
+      <button class="ep-snap-btn" style="flex:1;" onclick="setAllVis(false)">HIDE ALL</button>
+    </div>
+
+    <div class="ep-section"><div class="ep-section-title">SHORTCUTS</div></div>
+    <div class="ep-info-card" style="margin:3px 8px 10px;">
+      <div class="ep-info-row"><span class="ep-kbd">F10</span><span class="ep-info-text" style="margin-left:6px;">Open / Close editor</span></div>
+      <div class="ep-info-row"><span class="ep-kbd">ESC</span><span class="ep-info-text" style="margin-left:6px;">Close editor</span></div>
+      <div class="ep-info-row"><span class="ep-kbd">↑↓←→</span><span class="ep-info-text" style="margin-left:6px;">Nudge 1px · SHIFT 10px · CTRL 50px</span></div>
+    </div>`;
+}
+function setPStyle(s){const styles={dark:'rgba(10,11,14,0.88)',darker:'rgba(4,4,6,0.95)',frost:'rgba(20,24,35,0.72)'};document.documentElement.style.setProperty('--panel',styles[s]||styles.dark);}
+function setVehicleMode(m){vehicleMode=m;if(EL.sbtBadge)EL.sbtBadge.style.display=m==='bike'?'none':'flex';renderBody();}
+function applyGOp(v){hudOpacity=v;if(!editMode)EL.hud.style.opacity=v/100;const e=$('gopVal');if(e)e.textContent=v+'%';}
+function setUnit(u){if(EL.spdUnitBadge)EL.spdUnitBadge.textContent=u;}
+function setAllVis(v){ALL_WIDGETS.forEach(m=>{visibility[m.id]=v;const el=$(m.id);if(!el)return;el.style.opacity=v?'1':'0';el.style.pointerEvents=v?'':'none';if(v&&editMode)el.classList.add('editable');else el.classList.remove('editable');});renderBody();}
+
+function applySkew(mode,deg){
+  skewMode=mode; skewDeg=deg;
+  document.documentElement.style.setProperty('--skew-deg', deg+'deg');
+  allWEls.forEach(el=>{
+    el.classList.remove('skewed');
+    if(mode==='all') el.classList.add('skewed');
+    else if(mode==='speedometer'&&el.id==='hwSpeedometer') el.classList.add('skewed');
+  });
+  const lbl=$('skewDegLbl'); if(lbl)lbl.textContent=deg+'°';
+}
+
+function switchTab(t){activeTab=t;['widgets','theme','global'].forEach(n=>{const e=$('tab'+n.charAt(0).toUpperCase()+n.slice(1));if(e)e.classList.toggle('active',n===t);});renderBody();}
+
+/* ─── Arrow-key nudge ─── */
+document.addEventListener('keydown',e=>{
+  if(!editMode){if(e.key==='F10'){e.preventDefault();editMode?closeEditor():openEditor();}return;}
+  if(e.key==='Escape'||e.key==='F10'){e.preventDefault();closeEditor();return;}
+  if(!selectedId||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();const el=$(selectedId);if(!el)return;
+  freezePos(el);const step=e.ctrlKey?50:e.shiftKey?10:1;
+  let l=parseInt(el.style.left)||0,t=parseInt(el.style.top)||0;
+  if(e.key==='ArrowLeft')l-=step;if(e.key==='ArrowRight')l+=step;
+  if(e.key==='ArrowUp')t-=step;if(e.key==='ArrowDown')t+=step;
+  el.style.left=Math.max(0,l)+'px';el.style.top=Math.max(0,t)+'px';refreshProps();
+});
+
+/* ─── Save layout ─── */
+function collectLayout(){const out={};allWEls.forEach(el=>{const r=el.getBoundingClientRect();out[el.id]={left:Math.round(parseInt(el.style.left)||r.left),top:Math.round(parseInt(el.style.top)||r.top),width:Math.round(r.width),height:Math.round(r.height),opacity:parseFloat(el.style.opacity||1),visible:visibility[el.id]!==false};});return out;}
+let stTimer=null;
+function showToast(){saveToast.classList.add('show');clearTimeout(stTimer);stTimer=setTimeout(()=>saveToast.classList.remove('show'),2200);}
+epSaveBtn.addEventListener('click',()=>{const layout=collectLayout();try{fetch(`https://${GetParentResourceName()}/saveLayout`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(layout)}).catch(()=>{});}catch(e){}showToast();});
+epResetAll.addEventListener('click',()=>{if(!confirm('Reset ALL widget positions to default?'))return;allWEls.forEach(el=>{['left','top','right','bottom','transform','width','height','opacity'].forEach(k=>el.style[k]='');visibility[el.id]=true;});try{fetch(`https://${GetParentResourceName()}/resetLayout`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});}catch(e){}renderBody();});
+editTrigger.addEventListener('click',()=>editMode?closeEditor():openEditor());
+epClose.addEventListener('click',closeEditor);
+
+/* ─── Panel drag ─── */
+(()=>{
+  const panel=editPanel,hdl=$('epDragHandle');
+  let drag=false,ox=0,oy=0;
+  hdl.addEventListener('mousedown',e=>{if(e.target.id==='epClose')return;const r=panel.getBoundingClientRect();panel.style.top=r.top+'px';panel.style.left=r.left+'px';panel.style.right='auto';panel.style.bottom='auto';panel.classList.add('ep-floating');drag=true;ox=e.clientX-r.left;oy=e.clientY-r.top;e.preventDefault();});
+  document.addEventListener('mousemove',e=>{if(!drag)return;const nx=Math.max(0,Math.min(window.innerWidth-panel.offsetWidth,e.clientX-ox));const ny=Math.max(0,Math.min(window.innerHeight-panel.offsetHeight,e.clientY-oy));panel.style.left=nx+'px';panel.style.top=ny+'px';});
+  document.addEventListener('mouseup',()=>drag=false);
+})();
+
+/* ══════════════════════════════════════
+   pma-voice STATE
+══════════════════════════════════════ */
+let pmaVoiceMode=1, pmaVoiceModes=[['Whisper',2],['Normal',9],['Shout',20]];
+let pmaTalking=false, pmaUsingRadio=false, pmaRadioChannel=0, pmaRadioEnabled=false;
+
+function updateMicWidget(){
+  if(!EL.mzNfill||!EL.micSvg)return;
+  let col='rgba(255,255,255,.25)', h='0%';
+  if(pmaTalking){
+    if(pmaVoiceMode===0){col='#60a5fa';h='45%';}
+    else if(pmaVoiceMode===1){col='var(--green)';h='70%';}
+    else{col='var(--red)';h='100%';}
+  }
+  EL.mzNfill.style.background=col;
+  EL.mzNfill.style.height=h;
+  EL.micSvg.setAttribute('stroke', pmaTalking?col:'rgba(255,255,255,.25)');
+}
+
+/* ══════════════════════════════════════
+   RADIO STATE
+══════════════════════════════════════ */
+let radioOnRadio=false, radioChannel=0, radioTxActive=false, radioJammed=false;
+let radioTalkingName='', radioTalkingTimer=null;
+const RADIO_NAMES={1:'MRPD CH#1',2:'MRPD CH#2',3:'MRPD CH#3',4:'MRPD CH#4',5:'MRPD CH#5',6:'MRPD CH#6',7:'MRPD CH#7',8:'MRPD CH#8',9:'MRPD CH#9'};
+
+function updateRadioWidget(){
+  // Radio widget removed
+}
+
+/* ══════════════════════════════════════
+   VISUAL UPDATE HELPERS
+══════════════════════════════════════ */
+function updateHealthVisuals(hp){
+  EL.healthFill.style.width=hp+'%';EL.healthVal.textContent=hp;
+  if(EL.healthPct)EL.healthPct.textContent=hp+'%';
+  if(EL.healthBar)EL.healthBar.classList.toggle('hp-critical',hp<=25);
+}
+function updateArmorVisuals(armor){
+  if(!EL.armorFill)return;
+  EL.armorFill.style.width=armor+'%';
+  if(EL.armorVal)EL.armorVal.textContent=armor;
+  if(EL.armorPct)EL.armorPct.textContent=armor+'%';
+}
+function updateFuelVisuals(fuel){
+  const fp=Math.round(fuel)+'%';EL.fuelPct.textContent=fp;EL.fuelBar.style.width=fp;
+  EL.fuelBar.classList.toggle('fuel-critical',fuel<=15);
+}
+function updateEngineVisual(on){
+  const g=getComputedStyle(document.documentElement).getPropertyValue('--green').trim()||'#00ac31';
+  EL.engBadge.className=on?'status-badge sb-on':'status-badge sb-off';
+  EL.engIcon.setAttribute('stroke',on?g:'var(--red)');
+}
+function updateSeatbeltVisual(speed,on){
+  if(vehicleMode==='bike')return;
+  const g=getComputedStyle(document.documentElement).getPropertyValue('--green').trim()||'#00ac31';
+  if(!on&&speed>10){
+    EL.sbtBadge.className='status-badge sb-off sbt-warn-anim';
+    EL.sbtIcon.setAttribute('stroke','var(--red)');
+  }else if(on){
+    EL.sbtBadge.className='status-badge sb-on';
+    EL.sbtIcon.setAttribute('stroke',g);
+  }else{
+    EL.sbtBadge.className='status-badge sb-idle';
+    EL.sbtIcon.setAttribute('stroke','rgba(255,255,255,.25)');
+  }
+}
+function updateCruiseVisual(on){
+  const g=getComputedStyle(document.documentElement).getPropertyValue('--green').trim()||'#00ac31';
+  EL.cruiseBadge.className=on?'status-badge sb-on':'status-badge sb-idle';
+  EL.cruiseIcon.setAttribute('stroke',on?g:'rgba(255,255,255,.25)');
+}
+
+/* ══════════════════════════════════════
+   NUI MESSAGE HANDLER
+   Sources:
+   1. nlz_hud Lua  → action: 'update'|'layout'|'editor'|'showEditBtn'
+   2. pma-voice    → field-based (no action)
+   3. mm_radio     → action: 'updateRadio'|'updateRadioTalking'|'insideJammer'
+══════════════════════════════════════ */
+const PREV={};
+
+window.addEventListener('message',function(e){
+  const msg=e.data; if(!msg)return;
+
+  /* pma-voice direct */
+  let isPma=false;
+  if(msg.talking!==undefined){isPma=true;pmaTalking=!!msg.talking;updateMicWidget();}
+  if(msg.voiceMode!==undefined){isPma=true;pmaVoiceMode=msg.voiceMode;updateMicWidget();}
+  if(msg.voiceModes!==undefined){isPma=true;try{pmaVoiceModes=JSON.parse(msg.voiceModes);}catch(x){}}
+  if(msg.radioChannel!==undefined){isPma=true;pmaRadioChannel=msg.radioChannel;if(pmaRadioChannel>0){radioOnRadio=true;radioChannel=Math.round(pmaRadioChannel);}else if(!msg.radioEnabled){radioOnRadio=false;radioChannel=0;}updateRadioWidget();}
+  if(msg.radioEnabled!==undefined){isPma=true;pmaRadioEnabled=!!msg.radioEnabled;if(!pmaRadioEnabled){radioOnRadio=false;radioTxActive=false;updateRadioWidget();}}
+  if(msg.usingRadio!==undefined){isPma=true;radioTxActive=!!msg.usingRadio;pmaUsingRadio=radioTxActive;updateRadioWidget();}
+  if(msg.uiEnabled!==undefined){isPma=true;}
+  if(isPma&&!msg.action)return;
+  if(!msg.action)return;
+
+  /* mm_radio */
+  if(msg.action==='updateRadio'){const d=msg.data||{};if(d.onRadio!==undefined)radioOnRadio=!!d.onRadio;if(d.channel!==undefined){radioChannel=d.channel||0;if(!pmaRadioChannel)pmaRadioChannel=radioChannel;radioOnRadio=radioChannel>0;}updateRadioWidget();return;}
+  if(msg.action==='updateRadioTalking'){const d=msg.data||{};if(d.radioTalking){radioTalkingName=d.radioName||`ID:${d.radioId}`;clearTimeout(radioTalkingTimer);radioTalkingTimer=setTimeout(()=>{radioTalkingName='';updateRadioWidget();},3000);}else{radioTalkingName='';}updateRadioWidget();return;}
+  if(msg.action==='insideJammer'){radioJammed=!!msg.data;updateRadioWidget();return;}
+  if(msg.action==='setRadioVisible'){const d=msg.data||{};radioOnRadio=!!d.onRadio;radioChannel=d.channel||0;updateRadioWidget();return;}
+  if(msg.action==='setRadioHide'){return;}
+
+  /* nlz_hud editor */
+  if(msg.action==='editor'){msg.enabled?openEditor():closeEditor();editTrigger.classList.add('visible');return;}
+  if(msg.action==='layout'){
+    const layout=msg.data;if(!layout)return;
+    Object.keys(layout).forEach(id=>{const el=$(id);if(!el)return;const s=layout[id];
+      if(s.left!=null)el.style.left=s.left+'px';if(s.top!=null)el.style.top=s.top+'px';
+      if(s.width!=null)el.style.width=s.width+'px';if(s.height!=null)el.style.height=s.height+'px';
+      if(s.opacity!=null)el.style.opacity=s.opacity;
+      if(s.visible===false){el.style.opacity='0';el.style.pointerEvents='none';visibility[id]=false;}
+    });return;
+  }
+  if(msg.action==='showEditBtn'){editTrigger.classList.toggle('visible',!!msg.show);return;}
+  if(msg.action!=='update')return;
+  const d=msg.data;if(!d)return;
+
+  /* Visibility */
+  if(!editMode){const vis=d.visible?'1':'0';if(PREV.vis!==vis){PREV.vis=vis;EL.hud.style.opacity=vis;}}
+
+  /* Clock */
+  if(d.clockTime&&PREV.ct!==d.clockTime){PREV.ct=d.clockTime;EL.clockTime.textContent=d.clockTime;}
+  if(d.clockDate&&PREV.cd!==d.clockDate){PREV.cd=d.clockDate;EL.clockDate.textContent=d.clockDate;}
+
+  /* Money */
+  if(d.cash!=null&&PREV.cash!==d.cash){PREV.cash=d.cash;EL.mCash.textContent='$'+Number(d.cash).toLocaleString();}
+  if(d.bank!=null&&PREV.bank!==d.bank){PREV.bank=d.bank;EL.mBank.textContent='$'+Number(d.bank).toLocaleString();}
+
+  /* Compass */
+  if(d.headingDeg!=null)window._setHeading(d.headingDeg);
+  if(d.street&&PREV.st!==d.street){PREV.st=d.street;EL.street.textContent=d.street;}
+  if(d.zone&&PREV.zn!==d.zone){PREV.zn=d.zone;EL.zone.textContent=d.zone;}
+  if(!editMode){const cop=(d.showCompass||d.inVehicle)?'1':'0';if(PREV.cop!==cop){PREV.cop=cop;EL.hwCompass.style.opacity=cop;}}
+
+  /* Health */
+  if(d.health!=null&&PREV.hp!==d.health){PREV.hp=d.health;updateHealthVisuals(d.health);}
+
+  /* Armor */
+  if(d.armor!=null&&PREV.ar!==d.armor){PREV.ar=d.armor;EL.armorFill.style.width=d.armor+'%';EL.armorVal.textContent=d.armor;if(EL.armorPct)EL.armorPct.textContent=d.armor+'%';}
+
+  /* Stress / Stamina */
+  if(d.stress!=null&&PREV.sr!==d.stress){PREV.sr=d.stress;EL.stressFillEl.style.height=d.stress+'%';}
+  if(d.stamina!=null&&PREV.sm!==d.stamina){PREV.sm=d.stamina;EL.staminaFill.style.height=d.stamina+'%';}
+
+  /* Food / Drink */
+  if(d.hunger!=null&&PREV.hu!==d.hunger){PREV.hu=d.hunger;EL.foodFill.style.height=d.hunger+'%';}
+  if(d.thirst!=null&&PREV.th!==d.thirst){PREV.th=d.thirst;EL.drinkFill.style.height=d.thirst+'%';}
+
+  /* Weight */
+  if(d.weightCurrent!=null&&d.weightMax!=null){
+    const wk=d.weightCurrent+'/'+d.weightMax;
+    if(PREV.wk!==wk){PREV.wk=wk;const pct=Math.min(100,Math.round((d.weightCurrent/d.weightMax)*100));EL.weightFill.style.width=pct+'%';EL.weightVal.textContent=wk+' kg';EL.weightFill.className='wt-fill'+(pct>90?' overweight':pct>70?' heavy':'');}
+  }
+
+  /* Mic fallback from Lua */
+  if(d.talking!==undefined&&!pmaTalking&&d.micLevel!=null){const lvl=d.talking?Math.max(0,Math.min(100,d.micLevel)):0;pmaTalking=d.talking&&lvl>0;pmaVoiceMode=lvl>66?2:lvl>33?1:0;updateMicWidget();}
+
+  /* Radio channel fallback from Lua */
+  if(d.radioChannel!=null&&!radioOnRadio){const rc=d.radioChannel;if(rc>0&&radioChannel!==rc){radioChannel=rc;if(!pmaRadioChannel)pmaRadioChannel=rc;radioOnRadio=true;updateRadioWidget();}else if(rc===0&&radioOnRadio){radioChannel=0;radioOnRadio=false;updateRadioWidget();}}
+
+  /* Job */
+  if(d.jobLabel){const jl=d.jobLabel.toUpperCase();if(PREV.jl!==jl){PREV.jl=jl;EL.jobPill.textContent=jl;}}
+  if(d.jobRank){const jr=d.jobRank.toUpperCase();if(PREV.jr!==jr){PREV.jr=jr;EL.jobRank.textContent=jr;}}
+
+  /* Vehicle show/hide */
+  if(!editMode){const vs=d.inVehicle?'1':'0';if(PREV.vs!==vs){PREV.vs=vs;EL.hwSpeedometer.style.opacity=vs;if(!d.inVehicle){rpmT=0;if(!rpmR)rpmR=requestAnimationFrame(lerpRpm);}}}
+
+  /* Vehicle data */
+  if(d.inVehicle){
+    const unit=d.speedUnit||'KM/H';
+    if(PREV.unit!==unit){PREV.unit=unit;EL.spdUnitBadge.textContent=unit;}
+
+    const spd=d.speed||0;
+    const s3=String(Math.round(spd)).padStart(3,'0');
+    if(EL.dg0.textContent!==s3[0])EL.dg0.textContent=s3[0];
+    if(EL.dg1.textContent!==s3[1])EL.dg1.textContent=s3[1];
+    if(EL.dg2.textContent!==s3[2])EL.dg2.textContent=s3[2];
+
+    if(d.vehicleClass&&EL.carClass.textContent!==d.vehicleClass)EL.carClass.textContent=d.vehicleClass;
+    if(d.gear&&EL.gearBadge.textContent!==d.gear)EL.gearBadge.textContent=d.gear;
+
+    setRpmT(spd,d.speedMax||160,d.gear);
+
+    if(d.fuel!=null&&PREV.fl!==d.fuel){PREV.fl=d.fuel;updateFuelVisuals(d.fuel);}
+
+    /* NOS */
+    if(d.nos!=null){
+      const hasN=d.nos>0;
+      EL.nosRow.classList.toggle('nos-hidden',!hasN);
+      if(hasN){const nt=Math.round(d.nos)+'%';if(PREV.nt!==nt){PREV.nt=nt;EL.nosVal.textContent=nt;EL.nosFill.style.width=nt;}}
+    }
+
+    /* Engine */
+    const ec=!!d.engineOn;
+    if(PREV.ec!==ec){PREV.ec=ec;updateEngineVisual(ec);}
+
+    /* Seatbelt */
+    if(PREV.sbt!==d.seatbeltOn||PREV.spd!==spd){PREV.sbt=d.seatbeltOn;PREV.spd=spd;updateSeatbeltVisual(spd,d.seatbeltOn);}
+
+    /* Cruise */
+    const crc=!!d.cruiseOn;
+    if(PREV.crc!==crc){PREV.crc=crc;updateCruiseVisual(crc);}
+  }
+});
+
+window.openHudEditor  = openEditor;
+window.closeHudEditor = closeEditor;
+</script>
+
+<!-- ══════════════════════════════════════
+     PREVIEW / DEMO  (remove in production if needed)
+══════════════════════════════════════ -->
+<script>
+(function(){
+  'use strict';
+  document.querySelector('.hud').style.opacity='1';
+  let tick=0,speed=0,dir=1,heading=0,inVehicle=true;
+  const streets=['Maze Bank Freeway','Olympic Freeway','Alta St','Rockford Hills Dr'];
+  const zones=['DOWNTOWN','VINEWOOD','ROCKFORD HILLS','DEL PERRO'];
+  let si=0;
+
+  const send=(a,d)=>window.dispatchEvent(new MessageEvent('message',{data:{action:a,data:d}}));
+  const sendRaw=(d)=>window.dispatchEvent(new MessageEvent('message',{data:d}));
+  send('update',{visible:true});
+
+  /* pma-voice voice mode cycling */
+  let modePhase=0;
+  setInterval(()=>{modePhase=(modePhase+1)%3;sendRaw({voiceMode:modePhase});sendRaw({talking:tick%60<45});},3000);
+
+  /* mm_radio connect */
+  setTimeout(()=>{send('updateRadio',{onRadio:true,channel:3});sendRaw({radioEnabled:true,radioChannel:3.0});},500);
+
+  /* TX flash */
+  setInterval(()=>{sendRaw({usingRadio:true});setTimeout(()=>sendRaw({usingRadio:false}),800);},7000);
+
+  /* Someone talking on radio */
+  setInterval(()=>{send('updateRadioTalking',{radioId:'42',radioName:'SGT. MILLER',radioTalking:true});setTimeout(()=>send('updateRadioTalking',{radioId:'42',radioTalking:false}),2500);},11000);
+
+  /* Main loop */
+  setInterval(()=>{
+    tick++;
+    speed+=dir*(0.8+Math.random()*2.5);
+    if(speed>180)dir=-1; if(speed<0){speed=0;dir=1;}
+    heading=(heading+0.6)%360;
+    if(tick%130===0)si=(si+1)%streets.length;
+    const now=new Date(),pad=n=>String(n).padStart(2,'0');
+    const days=['SUN','MON','TUE','WED','THU','FRI','SAT'],months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    send('update',{
+      visible:true,
+      clockTime:pad(now.getHours())+':'+pad(now.getMinutes()),
+      clockDate:days[now.getDay()]+' · '+months[now.getMonth()]+' '+pad(now.getDate()),
+      cash:48250, bank:1234567,
+      headingDeg:heading, street:streets[si], zone:zones[si], showCompass:true,
+      health:Math.round(85+8*Math.sin(tick/40)),
+      armor:Math.round(60+5*Math.sin(tick/30)),
+      stress:Math.round(12+8*Math.sin(tick/50)),
+      stamina:Math.round(75+15*Math.sin(tick/60)),
+      hunger:Math.round(68+10*Math.sin(tick/55)),
+      thirst:Math.round(52+12*Math.sin(tick/45)),
+      weightCurrent:24, weightMax:45,
+      talking:tick%90<60, micLevel:tick%90<30?25:tick%90<60?65:88,
+      radioChannel:3,
+      jobLabel:'Police', jobRank:'Lieutenant',
+      inVehicle, speed:Math.round(speed), speedUnit:'KM/H', speedMax:220,
+      vehicleClass:'S+', gear:speed<5?'N':String(Math.min(6,Math.ceil(speed/30))),
+      fuel:Math.max(5,Math.round(82-tick*0.015)),
+      nos:tick>300?Math.max(0,Math.round(75-tick*0.05)):0,
+      engineOn:true, seatbeltOn:tick%220>50, cruiseOn:speed>80&&speed<120,
+    });
+  },33);
+
+  /* Toggle in/out vehicle every 18s */
+  setInterval(()=>{inVehicle=!inVehicle;if(!inVehicle)speed=0;},18000);
+})();
+</script>
+
+<div style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font-family:'Rajdhani',sans-serif;font-size:.58rem;font-weight:700;color:rgba(255,255,255,.18);letter-spacing:3px;pointer-events:none;z-index:9999;">
+NLZ HUD v10 · PREVIEW MODE · Press <span style="color:rgba(0,172,49,.5);background:rgba(0,172,49,.08);padding:1px 6px;border-radius:3px;border:1px solid rgba(0,172,49,.2);">F10</span> to open editor
+</div>
+
+</body>
+</html>

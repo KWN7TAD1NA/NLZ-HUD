@@ -1,0 +1,10 @@
+{
+  "ui": {
+    "health": "Health",
+    "armor": "Armor",
+    "hunger": "Hunger",
+    "thirst": "Thirst",
+    "stamina": "Stamina",
+    "oxygen": "Oxygen"
+  }
+}
